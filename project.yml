@@ -1,56 +1,83 @@
-name: RalphaDroid
+name: SMBUploader
 options:
+  bundleIdPrefix: io.github.ari20260322
   deploymentTarget:
     iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SDKROOT: iphoneos
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
 targets:
-  RalphaDroid:
+  SMBUploader:
     type: application
     platform: iOS
-    sources: [App/Sources, App/Resources]
-    dependencies:
-      - target: RalphaDroidShare
+    sources:
+      - path: App/Sources
+      - path: App/Resources/Assets.xcassets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.ari20260322.ralphadroid
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_VERSION: "5.9"
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.ari20260322.smbuploader
+        PRODUCT_NAME: SMBUploader
         TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: RalphaDroid
-        CFBundleShortVersionString: "1.2.0"
-        CFBundleVersion: "3"
-        UILaunchScreen: {}
-        NSPhotoLibraryUsageDescription: 変換した画像をRalphaDroidアルバムに保存します。
-        NSPhotoLibraryAddUsageDescription: 変換した画像を写真に保存します。
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-  RalphaDroidShare:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: App/Sources
-        excludes: [RalphaDroidApp.swift]
-      - Share
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.ari20260322.ralphadroid.share
-        SWIFT_VERSION: "5.9"
-        TARGETED_DEVICE_FAMILY: "1,2"
-        GENERATE_INFOPLIST_FILE: "NO"
-    info:
-      path: Share/Info.plist
-      properties:
-        CFBundleDisplayName: RalphaDroid
-        CFBundleShortVersionString: "1.2.0"
-        CFBundleVersion: "3"
-        NSPhotoLibraryUsageDescription: 変換した画像をRalphaDroidアルバムに保存します。
-        NSPhotoLibraryAddUsageDescription: 変換した画像を写真に保存します。
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.share-services
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
-          NSExtensionAttributes:
-            NSExtensionActivationRule:
-              NSExtensionActivationSupportsImageWithMaxCount: 100
+        CFBundleDevelopmentRegion: ja
+        CFBundleDisplayName: SMBアップローダー
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundlePackageType: $(PRODUCT_BUNDLE_PACKAGE_TYPE)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        LSSupportsOpeningDocumentsInPlace: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen:
+          UIColorName: ""
+        UIViewControllerBasedStatusBarAppearance: false
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIRequiredDeviceCapabilities:
+          - arm64
+        NSLocalNetworkUsageDescription: LAN上のSMBサーバーを検索してファイルをアップロードするためにローカルネットワークへアクセスします。
+        NSBonjourServices:
+          - _smb._tcp
+        NSPhotoLibraryUsageDescription: 写真やビデオを選択してSMBサーバーへアップロードするために使用します。
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: すべてのファイル
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.item
+              - public.content
+              - public.data
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.ari20260322.smbuploader
+            CFBundleURLSchemes:
+              - smbuploader
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    scheme:
+      gatherCoverageData: false
