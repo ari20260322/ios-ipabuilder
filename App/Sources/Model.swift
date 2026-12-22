@@ -166,11 +166,12 @@ func makeItem(name: String, data: Data) -> Item? {
     }
 
     private func findAlbum() -> PHAssetCollection? {
-        let o = PHFetchOptions(); o.predicate = NSPredicate(format: "title = %@", album)
+        let name = album
+        let o = PHFetchOptions(); o.predicate = NSPredicate(format: "title = %@", name)
         if let a = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: o).firstObject { return a }
         var id = ""
         try? PHPhotoLibrary.shared().performChangesAndWait {
-            id = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: album)
+            id = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: name)
                 .placeholderForCreatedAssetCollection.localIdentifier
         }
         return PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject
