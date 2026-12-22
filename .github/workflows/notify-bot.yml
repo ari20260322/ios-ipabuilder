@@ -1,0 +1,19 @@
+name: Notify IPA Ready via Bot
+on:
+  repository_dispatch:
+    types: [notify_ipa_ready]
+permissions:
+  issues: write
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post comment as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUM: ${{ github.event.client_payload.issue_number }}
+          RUN_URL: ${{ github.event.client_payload.run_url }}
+          USER_NAME: ${{ github.event.client_payload.mention_user }}
+        run: |
+          printf "%s\n@%s\n" "$RUN_URL" "$USER_NAME" > body.txt
+          gh issue comment "$ISSUE_NUM" --repo "${{ github.repository }}" --body-file body.txt

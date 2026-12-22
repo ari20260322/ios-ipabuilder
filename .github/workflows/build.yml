@@ -1,0 +1,91 @@
+name: Build Unsigned IPA
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Show runner and Xcode versions
+        shell: bash
+        run: |
+          sw_vers
+          xcodebuild -version
+          ls -la
+
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        shell: bash
+        run: |
+          xcodegen generate --spec project.yml
+          test -d IPATest.xcodeproj
+          test -f App/Info.plist
+          echo "=== Generated App/Info.plist ==="
+          cat App/Info.plist
+
+      - name: Archive unsigned iOS app
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild \
+            -project IPATest.xcodeproj \
+            -scheme IPATest \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/IPATest.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/xcodebuild.log
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          APP_PATH="build/IPATest.xcarchive/Products/Applications/IPATest.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload build/IPATest.ipa
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          (cd build && zip -r -y IPATest.ipa Payload)
+          ls -lh build/IPATest.ipa
+          unzip -l build/IPATest.ipa | head -n 30
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: IPATest-ipa
+          path: build/IPATest.ipa
+          if-no-files-found: error
+          retention-days: 14
+          archive: true
+
+      - name: Upload build log on failure
+        if: failure() && hashFiles('build/xcodebuild.log') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          retention-days: 7
