@@ -1,7 +1,7 @@
 import Foundation
 
 actor SmbRepository {
-    private func withClient<T>(
+    private static func withClient<T>(
         config: SmbConnectionConfig,
         operation: (SmbClient) throws -> T
     ) throws -> T {
@@ -21,9 +21,29 @@ actor SmbRepository {
         }
     }
 
+    private static func withClientAsync<T>(
+        config: SmbConnectionConfig,
+        operation: (SmbClient) async throws -> T
+    ) async throws -> T {
+        let primary = SmbClient()
+        defer { primary.disconnect() }
+        do {
+            try primary.connectAndAuthenticate(config: config, forceGuest: config.isGuest)
+            return try await operation(primary)
+        } catch SmbError.authFailed {
+            if !config.isGuest {
+                let guest = SmbClient()
+                defer { guest.disconnect() }
+                try guest.connectAndAuthenticate(config: config, forceGuest: true)
+                return try await operation(guest)
+            }
+            throw SmbError.authFailed
+        }
+    }
+
     func listShares(config: SmbConnectionConfig) async throws -> [SmbEntry] {
         try await Task.detached(priority: .userInitiated) {
-            try self.withClient(config: config) { client in
+            try SmbRepository.withClient(config: config) { client in
                 try client.listShares()
             }
         }.value
@@ -38,7 +58,7 @@ actor SmbRepository {
             return try await listShares(config: config)
         }
         return try await Task.detached(priority: .userInitiated) {
-            try self.withClient(config: config) { client in
+            try SmbRepository.withClient(config: config) { client in
                 try client.listDirectory(share: share, relativePath: relativePath)
             }
         }.value
@@ -61,7 +81,7 @@ actor SmbRepository {
         }
 
         return try await Task.detached(priority: .userInitiated) {
-            try self.withClient(config: config) { client in
+            try SmbRepository.withClient(config: config) { client in
                 let targetShares: [String]
                 if share.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     targetShares = try client.listShares().map { $0.name }
@@ -75,7 +95,7 @@ actor SmbRepository {
                     try client.treeConnect(share: s)
                     defer { try? client.treeDisconnect() }
                     let rootRel = share.isEmpty ? "" : FileHelpers.normalizePath(startPath)
-                    self.searchRecursive(
+                    SmbRepository.searchRecursive(
                         client: client,
                         share: s,
                         currentPath: rootRel,
@@ -91,7 +111,7 @@ actor SmbRepository {
         }.value
     }
 
-    nonisolated private func searchRecursive(
+    private static func searchRecursive(
         client: SmbClient,
         share: String,
         currentPath: String,
@@ -142,7 +162,7 @@ actor SmbRepository {
         folderName: String
     ) async throws -> String {
         try await Task.detached(priority: .userInitiated) {
-            try self.withClient(config: config) { client in
+            try SmbRepository.withClient(config: config) { client in
                 try client.createFolder(share: share, parentRelativePath: parentRelativePath, folderName: folderName)
             }
         }.value
@@ -159,7 +179,7 @@ actor SmbRepository {
             throw SmbError.noShareSelected
         }
         return try await Task.detached(priority: .userInitiated) {
-            try self.withClient(config: config) { client in
+            try await SmbRepository.withClientAsync(config: config) { client in
                 try client.treeConnect(share: share)
                 defer { try? client.treeDisconnect() }
 

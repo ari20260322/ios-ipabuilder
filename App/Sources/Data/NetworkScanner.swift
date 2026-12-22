@@ -2,13 +2,32 @@ import Foundation
 import Network
 import Darwin
 
-final class NetworkScanner: NSObject, NetServiceDelegate {
+final class NetworkScanner: NSObject, NetServiceDelegate, @unchecked Sendable {
     private var browser: NWBrowser?
     private var resolvingServices: [NetService] = []
     private var foundMap: [String: DiscoveredServer] = [:]
     private var onUpdateHandler: (([DiscoveredServer]) -> Void)?
-    private var isCancelled = false
+    private var _isCancelled = false
     private let lock = NSLock()
+
+    private var isCancelled: Bool {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _isCancelled
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            _isCancelled = newValue
+        }
+    }
+
+    private func resetFound() {
+        lock.lock()
+        defer { lock.unlock() }
+        foundMap.removeAll()
+    }
 
     func stop() {
         isCancelled = true
@@ -23,9 +42,7 @@ final class NetworkScanner: NSObject, NetServiceDelegate {
     func scan(onUpdate: @escaping ([DiscoveredServer]) -> Void) async -> [DiscoveredServer] {
         stop()
         isCancelled = false
-        lock.lock()
-        foundMap.removeAll()
-        lock.unlock()
+        resetFound()
         onUpdateHandler = onUpdate
 
         await startBonjour()
