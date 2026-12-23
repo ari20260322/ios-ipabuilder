@@ -14,8 +14,13 @@ actor SmbRepository {
             if !config.isGuest {
                 let guest = SmbClient()
                 defer { guest.disconnect() }
-                try guest.connectAndAuthenticate(config: config, forceGuest: true)
-                return try operation(guest)
+                // ゲストでも入れない場合は、元のログイン失敗を表示する
+                do {
+                    try guest.connectAndAuthenticate(config: config, forceGuest: true)
+                    return try operation(guest)
+                } catch {
+                    throw SmbError.authFailed
+                }
             }
             throw SmbError.authFailed
         }
@@ -34,8 +39,13 @@ actor SmbRepository {
             if !config.isGuest {
                 let guest = SmbClient()
                 defer { guest.disconnect() }
-                try guest.connectAndAuthenticate(config: config, forceGuest: true)
-                return try await operation(guest)
+                // ゲストでも入れない場合は、元のログイン失敗を表示する
+                do {
+                    try guest.connectAndAuthenticate(config: config, forceGuest: true)
+                    return try await operation(guest)
+                } catch {
+                    throw SmbError.authFailed
+                }
             }
             throw SmbError.authFailed
         }

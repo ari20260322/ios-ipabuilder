@@ -638,7 +638,7 @@ final class SmbClient {
             || (sessionFlags & Self.sessionFlagIsGuest) != 0
             || (sessionFlags & Self.sessionFlagIsNull) != 0
 
-        if !isGuestOrNull && signingRequired {
+        if !isGuestOrNull && (signingRequired || dialect == 0x0311) {
             var key16 = Array(exportedKey.prefix(16))
             if key16.count < 16 {
                 key16.append(contentsOf: [UInt8](repeating: 0, count: 16 - key16.count))
@@ -646,14 +646,14 @@ final class SmbClient {
             if dialect == 0x0311 {
                 signingKey = CryptoPrimitives.smb3KDF(
                     sessionKey16: key16,
-                    label: Array("SMBSigningKey".utf8),
+                    label: Array("SMBSigningKey\0".utf8),
                     context: preauthHash
                 )
             } else if dialect >= 0x0300 {
                 signingKey = CryptoPrimitives.smb3KDF(
                     sessionKey16: key16,
-                    label: Array("SMB2AESCMAC".utf8),
-                    context: Array("SmbSign".utf8)
+                    label: Array("SMB2AESCMAC\0".utf8),
+                    context: Array("SmbSign\0".utf8)
                 )
             } else {
                 signingKey = key16
