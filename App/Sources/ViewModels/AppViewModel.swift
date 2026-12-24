@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Combine
+import UIKit
 
 @MainActor
 final class AppViewModel: ObservableObject {
@@ -33,6 +34,11 @@ final class AppViewModel: ObservableObject {
     private var loadTask: Task<Void, Never>?
     private var searchDebounceTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
+    private var incomingBatchToastTask: Task<Void, Never>?
+    private var incomingBatchAddedCount: Int = 0
+    private var incomingBatchFailedCount: Int = 0
+    private var incomingBatchLastName: String = ""
+    private var recentlyHandledURLs: [String: Date] = [:]
 
     var isConfigured: Bool {
         config != nil && !(config?.host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
@@ -378,7 +384,8 @@ final class AppViewModel: ObservableObject {
                 self.isUploading = false
                 self.uploadProgress = nil
                 if fromShare {
-                    self.pendingShareFiles = []
+                    let uploadedIds = Set(files.map { $0.id })
+                    self.pendingShareFiles.removeAll { uploadedIds.contains($0.id) }
                 }
                 self.showToast("\(count)件をアップロードしました。")
                 self.reloadCurrent()
@@ -398,20 +405,205 @@ final class AppViewModel: ObservableObject {
         pendingShareFiles = []
     }
 
+    func handleAppDidBecomeActive() {
+        drainDocumentsInboxIfNeeded()
+        importFromPasteboardIfAvailable(explicitTrigger: false)
+    }
+
     func handleIncomingURL(_ url: URL) {
         if url.isFileURL {
-            guard let staged = stageIncomingFile(url: url) else {
-                showToast("共有ファイルの読み込みに失敗しました。")
-                return
+            guard !wasRecentlyHandled(url) else { return }
+            if let staged = stageIncomingFile(url: url) {
+                pendingShareFiles.append(staged)
+                recordIncomingBatch(added: 1, failed: 0, lastName: staged.displayName)
+            } else {
+                recordIncomingBatch(added: 0, failed: 1, lastName: "")
             }
-            pendingShareFiles.append(staged)
-            showToast("\(staged.displayName) を受信しました。")
-        } else if url.scheme?.lowercased() == "smbuploader" {
-            // Support Shortcuts / deep links
+            // 一度に複数ファイルがDocuments/Inboxへ落ちた場合もまとめて回収
+            drainDocumentsInboxIfNeeded()
+            return
+        }
+
+        guard url.scheme?.lowercased() == ShareTransfer.urlScheme else { return }
+        let host = url.host?.lowercased() ?? ""
+        if host == ShareTransfer.importHost {
+            importFromPasteboardIfAvailable(explicitTrigger: true)
+        } else if host == ShareTransfer.openPhotosHost {
             if !isConfigured {
                 showSetup = true
+                showToast("先にSMBサーバーの接続設定を行ってください。")
+            } else if currentShare.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                showToast("先に共有フォルダを開いてから写真・ビデオを選択してください。")
+            } else {
+                showPhotoPicker = true
+            }
+        } else if !isConfigured {
+            showSetup = true
+        }
+    }
+
+    private func wasRecentlyHandled(_ url: URL) -> Bool {
+        let now = Date()
+        recentlyHandledURLs = recentlyHandledURLs.filter { now.timeIntervalSince($0.value) < 3.0 }
+        let key = url.standardizedFileURL.path
+        if recentlyHandledURLs[key] != nil {
+            return true
+        }
+        recentlyHandledURLs[key] = now
+        return false
+    }
+
+    private func drainDocumentsInboxIfNeeded() {
+        let fm = FileManager.default
+        guard let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let inboxURL = docsURL.appendingPathComponent("Inbox", isDirectory: true)
+        guard let items = try? fm.contentsOfDirectory(
+            at: inboxURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ), !items.isEmpty else {
+            return
+        }
+
+        let sorted = items.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+        var added = 0
+        var failed = 0
+        var lastName = ""
+        for itemURL in sorted {
+            let isDir = (try? itemURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            guard !isDir else { continue }
+            guard !wasRecentlyHandled(itemURL) else { continue }
+            if let staged = stageIncomingFile(url: itemURL) {
+                pendingShareFiles.append(staged)
+                added += 1
+                lastName = staged.displayName
+            } else {
+                failed += 1
             }
         }
+        if added > 0 || failed > 0 {
+            recordIncomingBatch(added: added, failed: failed, lastName: lastName)
+        }
+    }
+
+    private func importFromPasteboardIfAvailable(explicitTrigger: Bool) {
+        let pasteboard = UIPasteboard.general
+        // contains(pasteboardTypes:) はペースト許可バナーを出さずに存在確認できる
+        guard pasteboard.contains(pasteboardTypes: [ShareTransfer.manifestUTI]) else {
+            if explicitTrigger {
+                showToast("共有ファイルが見つかりませんでした。")
+            }
+            return
+        }
+
+        let initialChangeCount = pasteboard.changeCount
+        guard let manifestData = pasteboard.data(
+            forPasteboardType: ShareTransfer.manifestUTI,
+            inItemSet: IndexSet(integer: 0)
+        )?.first,
+              let manifest = try? JSONDecoder().decode(ShareManifest.self, from: manifestData) else {
+            if explicitTrigger {
+                showToast("共有データの読み込みに失敗しました。")
+            }
+            return
+        }
+
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: ShareTransfer.lastImportedShareIdKey) == manifest.id {
+            return
+        }
+
+        let fm = FileManager.default
+        var addedFiles: [PendingLocalFile] = []
+        var failedCount = 0
+
+        for (idx, meta) in manifest.files.enumerated() {
+            let itemIndex = idx + 1
+            guard itemIndex < pasteboard.numberOfItems else {
+                failedCount += 1
+                continue
+            }
+            var staged: PendingLocalFile?
+            autoreleasepool {
+                guard let data = pasteboard.data(
+                    forPasteboardType: ShareTransfer.fileDataUTI,
+                    inItemSet: IndexSet(integer: itemIndex)
+                )?.first else {
+                    return
+                }
+                let stagingDir = fm.temporaryDirectory.appendingPathComponent("smb_share_\(UUID().uuidString)", isDirectory: true)
+                let sanitized = FileHelpers.sanitizeFileName(meta.name)
+                let dst = stagingDir.appendingPathComponent(sanitized)
+                do {
+                    try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+                    try data.write(to: dst, options: .atomic)
+                    staged = PendingLocalFile(
+                        fileURL: dst,
+                        displayName: sanitized,
+                        sizeBytes: Int64(data.count),
+                        cleanupURL: stagingDir
+                    )
+                } catch {
+                    try? fm.removeItem(at: stagingDir)
+                }
+            }
+            if let staged = staged {
+                addedFiles.append(staged)
+            } else {
+                failedCount += 1
+            }
+        }
+
+        defaults.set(manifest.id, forKey: ShareTransfer.lastImportedShareIdKey)
+        if pasteboard.changeCount == initialChangeCount {
+            pasteboard.items = []
+        }
+
+        if !addedFiles.isEmpty {
+            pendingShareFiles.append(contentsOf: addedFiles)
+        }
+        recordIncomingBatch(
+            added: addedFiles.count,
+            failed: failedCount,
+            lastName: addedFiles.last?.displayName ?? ""
+        )
+    }
+
+    private func recordIncomingBatch(added: Int, failed: Int, lastName: String) {
+        incomingBatchAddedCount += added
+        incomingBatchFailedCount += failed
+        if !lastName.isEmpty {
+            incomingBatchLastName = lastName
+        }
+        incomingBatchToastTask?.cancel()
+        incomingBatchToastTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard !Task.isCancelled, let self = self else { return }
+            let okCount = self.incomingBatchAddedCount
+            let ngCount = self.incomingBatchFailedCount
+            let last = self.incomingBatchLastName
+            self.incomingBatchAddedCount = 0
+            self.incomingBatchFailedCount = 0
+            self.incomingBatchLastName = ""
+
+            if okCount == 1 && ngCount == 0 {
+                self.showToast("\(last) を受信しました。")
+            } else if okCount > 0 && ngCount == 0 {
+                self.showToast("\(okCount)件を受信しました。")
+            } else if okCount > 0 && ngCount > 0 {
+                self.showToast("\(okCount)件を受信しました（\(ngCount)件失敗）。")
+            } else if ngCount > 0 {
+                self.showToast("共有ファイルの読み込みに失敗しました。")
+            }
+        }
+    }
+
+    private func isInsideDocumentsInbox(_ url: URL) -> Bool {
+        let parent = url.deletingLastPathComponent()
+        let grandParent = parent.deletingLastPathComponent()
+        return parent.lastPathComponent == "Inbox" && grandParent.lastPathComponent == "Documents"
     }
 
     private func stageIncomingFile(url: URL) -> PendingLocalFile? {
@@ -426,15 +618,38 @@ final class AppViewModel: ObservableObject {
             let originalName = url.lastPathComponent.isEmpty ? "file_\(Int(Date().timeIntervalSince1970))" : url.lastPathComponent
             let sanitized = FileHelpers.sanitizeFileName(originalName)
             let dst = stagingDir.appendingPathComponent(sanitized)
-            try fm.copyItem(at: url, to: dst)
-            // Remove copy inside Documents/Inbox if present
-            if url.path.contains("/Documents/Inbox/") {
+
+            var copied = false
+            var coordError: NSError?
+            let coordinator = NSFileCoordinator()
+            coordinator.coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: readURL.path, isDirectory: &isDir), !isDir.boolValue else {
+                    return
+                }
+                if (try? fm.copyItem(at: readURL, to: dst)) != nil {
+                    copied = true
+                }
+            }
+            if !copied && coordError == nil {
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue {
+                    copied = (try? fm.copyItem(at: url, to: dst)) != nil
+                }
+            }
+            guard copied else {
+                try? fm.removeItem(at: stagingDir)
+                return nil
+            }
+
+            if isInsideDocumentsInbox(url) {
                 try? fm.removeItem(at: url)
             }
             let attrs = try? fm.attributesOfItem(atPath: dst.path)
-            let size = (attrs?[.size] as? Int64) ?? 0
+            let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
             return PendingLocalFile(fileURL: dst, displayName: sanitized, sizeBytes: size, cleanupURL: stagingDir)
         } catch {
+            try? fm.removeItem(at: stagingDir)
             return nil
         }
     }

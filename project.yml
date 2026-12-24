@@ -8,7 +8,7 @@ settings:
     SWIFT_VERSION: "5.9"
     SWIFT_STRICT_CONCURRENCY: minimal
     MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "4"
     SDKROOT: iphoneos
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     DEVELOPMENT_TEAM: ""
@@ -23,7 +23,11 @@ targets:
     platform: iOS
     sources:
       - path: App/Sources
+      - path: Shared
       - path: App/Resources/Assets.xcassets
+    dependencies:
+      - target: ShareExtension
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ari20260322.smbuploader
@@ -32,10 +36,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
-    dependencies:
-      - target: SMBUploaderShare
-        embed: true
-        codeSign: false
     info:
       path: App/Info.plist
       properties:
@@ -70,6 +70,9 @@ targets:
               - public.item
               - public.content
               - public.data
+              - public.image
+              - public.movie
+              - public.audiovisual-content
         CFBundleURLTypes:
           - CFBundleURLName: io.github.ari20260322.smbuploader
             CFBundleURLSchemes:
@@ -86,22 +89,38 @@ targets:
     scheme:
       gatherCoverageData: false
 
-  SMBUploaderShare:
+  ShareExtension:
     type: app-extension
     platform: iOS
     sources:
-      - path: ShareExtension
-      - path: App/Sources/Models/Models.swift
-      - path: App/Sources/Utils/FileHelpers.swift
-      - path: App/Sources/Data/CryptoPrimitives.swift
-      - path: App/Sources/Data/NtlmAuth.swift
-      - path: App/Sources/Data/SmbClient.swift
-      - path: App/Sources/Data/SmbRepository.swift
+      - path: ShareExtension/Sources
+      - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.ari20260322.smbuploader.share
-        PRODUCT_NAME: SMBUploaderShare
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.ari20260322.smbuploader.ShareExtension
+        PRODUCT_NAME: ShareExtension
         TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SKIP_INSTALL: "YES"
         INFOPLIST_FILE: ShareExtension/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
-        SKIP_INSTALL: "YES"
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: ja
+        CFBundleDisplayName: SMBアップローダー
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundlePackageType: $(PRODUCT_BUNDLE_PACKAGE_TYPE)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsFileWithMaxCount: 1000
+              NSExtensionActivationSupportsImageWithMaxCount: 1000
+              NSExtensionActivationSupportsMovieWithMaxCount: 1000
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController

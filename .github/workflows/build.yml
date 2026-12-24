@@ -39,8 +39,11 @@ jobs:
           xcodegen generate --spec project.yml
           test -d SMBUploader.xcodeproj
           test -f App/Info.plist
+          test -f ShareExtension/Info.plist
           echo "=== Generated App/Info.plist ==="
           cat App/Info.plist
+          echo "=== Generated ShareExtension/Info.plist ==="
+          cat ShareExtension/Info.plist
 
       - name: Archive unsigned iOS app
         shell: bash
@@ -66,14 +69,13 @@ jobs:
         run: |
           APP_PATH="build/SMBUploader.xcarchive/Products/Applications/SMBUploader.app"
           test -d "$APP_PATH"
-          test -d "$APP_PATH/PlugIns"
-          find "$APP_PATH/PlugIns" -maxdepth 1 -name "*.appex" -print -quit | grep -q .
+          test -d "$APP_PATH/PlugIns/ShareExtension.appex"
           rm -rf build/Payload build/SMBUploader.ipa
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           (cd build && zip -r -y SMBUploader.ipa Payload)
           ls -lh build/SMBUploader.ipa
-          unzip -l build/SMBUploader.ipa | head -n 30
+          unzip -l build/SMBUploader.ipa | head -n 40
 
       - name: Upload unsigned IPA artifact
         uses: actions/upload-artifact@v7

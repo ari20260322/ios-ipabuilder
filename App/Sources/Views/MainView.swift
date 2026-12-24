@@ -127,30 +127,19 @@ struct MainView: View {
             ToastOverlay(message: viewModel.toastMessage)
         }
         .animation(.easeInOut(duration: 0.28), value: viewModel.showSetup)
-        .sheet(
-            isPresented: Binding(
-                get: { viewModel.showDocumentPicker || viewModel.showPhotoPicker },
-                set: { presented in
-                    if !presented {
-                        viewModel.showDocumentPicker = false
-                        viewModel.showPhotoPicker = false
-                    }
+        .sheet(isPresented: $viewModel.showDocumentPicker) {
+            DocumentPickerView { files in
+                viewModel.showDocumentPicker = false
+                if !files.isEmpty {
+                    viewModel.uploadFiles(files, fromShare: false)
                 }
-            )
-        ) {
-            if viewModel.showDocumentPicker {
-                DocumentPickerView { files in
-                    viewModel.showDocumentPicker = false
-                    if !files.isEmpty {
-                        viewModel.uploadFiles(files, fromShare: false)
-                    }
-                }
-            } else {
-                PhotoVideoPickerView { files in
-                    viewModel.showPhotoPicker = false
-                    if !files.isEmpty {
-                        viewModel.uploadFiles(files, fromShare: false)
-                    }
+            }
+        }
+        .sheet(isPresented: $viewModel.showPhotoPicker) {
+            PhotoVideoPickerView { files in
+                viewModel.showPhotoPicker = false
+                if !files.isEmpty {
+                    viewModel.uploadFiles(files, fromShare: false)
                 }
             }
         }
