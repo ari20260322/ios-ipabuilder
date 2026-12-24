@@ -1,58 +1,13 @@
 import Foundation
 import Darwin
 
-struct SmbTransportOptions: Equatable {
-    let label: String
-    let connectTimeoutSeconds: Int
-    let sendTimeoutSeconds: Int
-    let receiveTimeoutSeconds: Int
-    let maxDialect: UInt16
-    let preferSigning: Bool
-    let queryDirectoryOutputBufferLength: UInt32
-    let maxTransactSize: UInt32
-    let socketRecvBufferSize: Int32
-    let socketSendBufferSize: Int32
-    let writeChunkSizeCap: Int
-
-    /// 4G+VPN・大容量フォルダ対応の標準設定（タイムアウト 15/30/35秒、バッファ明示）
-    static let standard = SmbTransportOptions(
-        label: "標準モード",
-        connectTimeoutSeconds: 15,
-        sendTimeoutSeconds: 30,
-        receiveTimeoutSeconds: 35,
-        maxDialect: 0x0311,
-        preferSigning: true,
-        queryDirectoryOutputBufferLength: 16384,
-        maxTransactSize: 32768,
-        socketRecvBufferSize: 65535,
-        socketSendBufferSize: 65535,
-        writeChunkSizeCap: 65536
-    )
-
-    /// 通信・応答読み取りエラー時の互換モード（SMB 2.0.2 / 任意署名なし / 小バッファ / タイムアウト 20/45/50秒）
-    /// ※単一コマンド送受信のためバッチング(compounding)は常に無効。
-    static let compatibility = SmbTransportOptions(
-        label: "互換モード(SMB2.0.2)",
-        connectTimeoutSeconds: 20,
-        sendTimeoutSeconds: 45,
-        receiveTimeoutSeconds: 50,
-        maxDialect: 0x0202,
-        preferSigning: false,
-        queryDirectoryOutputBufferLength: 8192,
-        maxTransactSize: 16384,
-        socketRecvBufferSize: 65535,
-        socketSendBufferSize: 65535,
-        writeChunkSizeCap: 32768
-    )
-}
-
 enum SmbError: LocalizedError {
     case invalidHost
-    case connectionFailed(String, cause: String? = nil)
-    case timeout(String = "タイムアウト", cause: String? = nil)
-    case disconnected(String = "サーバーとの接続が切断されました。", cause: String? = nil)
+    case connectionFailed(String)
+    case timeout
+    case disconnected
     case smb1Unsupported
-    case protocolError(String, cause: String? = nil)
+    case protocolError(String)
     case ntStatus(UInt32, String)
     case authFailed
     case noShareSelected
@@ -64,15 +19,15 @@ enum SmbError: LocalizedError {
         switch self {
         case .invalidHost:
             return "ホスト / IPアドレスが不正です。"
-        case .connectionFailed(let detail, _):
+        case .connectionFailed(let detail):
             return "サーバーに接続できません（\(detail)）。"
-        case .timeout(let detail, _):
-            return "サーバーに接続できません（\(detail)）。"
-        case .disconnected(let detail, _):
-            return detail.isEmpty ? "サーバーとの接続が切断されました。" : detail
+        case .timeout:
+            return "サーバーに接続できません（タイムアウト）。"
+        case .disconnected:
+            return "サーバーとの接続が切断されました。"
         case .smb1Unsupported:
             return "SMB1のみのサーバーには未対応です（SMB2 / SMB3対応サーバーをご利用ください）。"
-        case .protocolError(let detail, _):
+        case .protocolError(let detail):
             return "通信エラー: \(detail)"
         case .authFailed:
             return "認証に失敗しました。ユーザー名・パスワードを確認してください。"
@@ -88,124 +43,6 @@ enum SmbError: LocalizedError {
             let msg = SmbError.describeStatus(code)
             return context.isEmpty ? msg : "\(context): \(msg)"
         }
-    }
-
-    var caseName: String {
-        switch self {
-        case .invalidHost: return "SmbError.invalidHost"
-        case .connectionFailed: return "SmbError.connectionFailed"
-        case .timeout: return "SmbError.timeout"
-        case .disconnected: return "SmbError.disconnected"
-        case .smb1Unsupported: return "SmbError.smb1Unsupported"
-        case .protocolError: return "SmbError.protocolError"
-        case .ntStatus(let code, _): return String(format: "SmbError.ntStatus(0x%08X)", code)
-        case .authFailed: return "SmbError.authFailed"
-        case .noShareSelected: return "SmbError.noShareSelected"
-        case .invalidFolderName: return "SmbError.invalidFolderName"
-        case .localFileError: return "SmbError.localFileError"
-        case .encryptionRequired: return "SmbError.encryptionRequired"
-        }
-    }
-
-    var causeDescription: String? {
-        switch self {
-        case .connectionFailed(_, let cause),
-             .timeout(_, let cause),
-             .disconnected(_, let cause),
-             .protocolError(_, let cause):
-            return cause
-        default:
-            return nil
-        }
-    }
-
-    var failureReason: String? {
-        causeDescription
-    }
-
-    /// 互換モード(SMB2.0.2)での1回リトライ対象（通信・応答読み取り系エラーのみ）
-    var isRetryableTransportError: Bool {
-        switch self {
-        case .timeout, .disconnected, .protocolError:
-            return true
-        case .invalidHost, .connectionFailed, .smb1Unsupported, .ntStatus,
-             .authFailed, .noShareSelected, .invalidFolderName,
-             .localFileError, .encryptionRequired:
-            return false
-        }
-    }
-
-    func withCommandContext(
-        command: String,
-        messageId: UInt64,
-        status: UInt32? = nil,
-        flags: UInt32? = nil
-    ) -> SmbError {
-        var meta = "command=\(command),mid=\(messageId)"
-        if let status = status {
-            meta += String(format: ",status=0x%08X", status)
-        }
-        if let flags = flags {
-            meta += String(format: ",flags=0x%04X", flags)
-        }
-        func mergeCause(_ existing: String?) -> String {
-            if let existing = existing, !existing.isEmpty {
-                if existing.contains("command=") { return existing }
-                return "\(meta) / \(existing)"
-            }
-            return meta
-        }
-        switch self {
-        case .timeout(let detail, let cause):
-            return .timeout(detail, cause: mergeCause(cause))
-        case .disconnected(let detail, let cause):
-            return .disconnected(detail, cause: mergeCause(cause))
-        case .protocolError(let detail, let cause):
-            return .protocolError(detail, cause: mergeCause(cause))
-        case .connectionFailed(let detail, let cause):
-            return .connectionFailed(detail, cause: mergeCause(cause))
-        default:
-            return self
-        }
-    }
-
-    func withCompatRetryNote(initialError: SmbError) -> SmbError {
-        let initialSummary: String
-        if let initCause = initialError.causeDescription, !initCause.isEmpty {
-            initialSummary = "\(initialError.caseName): \(initCause)"
-        } else {
-            initialSummary = "\(initialError.caseName): \(initialError.errorDescription ?? "")"
-        }
-        let suffix = " [互換モード再試行後も失敗 / 初回: \(initialSummary)]"
-        switch self {
-        case .timeout(let detail, let cause):
-            return .timeout(detail, cause: (cause ?? "") + suffix)
-        case .disconnected(let detail, let cause):
-            return .disconnected(detail, cause: (cause ?? "") + suffix)
-        case .protocolError(let detail, let cause):
-            return .protocolError(detail, cause: (cause ?? "") + suffix)
-        case .connectionFailed(let detail, let cause):
-            return .connectionFailed(detail, cause: (cause ?? "") + suffix)
-        default:
-            return self
-        }
-    }
-
-    static func formatErrorWithCause(_ error: Error) -> String {
-        if let smbError = error as? SmbError {
-            let base = smbError.errorDescription ?? String(describing: smbError)
-            if let cause = smbError.causeDescription, !cause.isEmpty {
-                return "\(base)\n(原因: \(smbError.caseName): \(cause))"
-            }
-            return base
-        }
-        let nsErr = error as NSError
-        let typeName = String(describing: type(of: error))
-        var causeText = "\(typeName) [\(nsErr.domain):\(nsErr.code)]"
-        if let underlying = nsErr.userInfo[NSUnderlyingErrorKey] as? NSError {
-            causeText += " / underlying=\(underlying.domain):\(underlying.code) \(underlying.localizedDescription)"
-        }
-        return "\(error.localizedDescription)\n(原因: \(causeText))"
     }
 
     static func describeStatus(_ code: UInt32) -> String {
@@ -325,25 +162,12 @@ private struct ByteReader {
 
 private final class TcpSocket {
     private var fd: Int32 = -1
-    private var sendTimeoutSeconds: Int = SmbTransportOptions.standard.sendTimeoutSeconds
-    private var receiveTimeoutSeconds: Int = SmbTransportOptions.standard.receiveTimeoutSeconds
 
     deinit {
         closeSocket()
     }
 
-    private static func posixMessage(_ err: Int32) -> String {
-        var buf = [CChar](repeating: 0, count: 128)
-        if strerror_r(err, &buf, buf.count) == 0 {
-            return String(cString: buf)
-        }
-        return "errno=\(err)"
-    }
-
-    func connect(host: String, port: UInt16, options: SmbTransportOptions) throws {
-        self.sendTimeoutSeconds = options.sendTimeoutSeconds
-        self.receiveTimeoutSeconds = options.receiveTimeoutSeconds
-
+    func connect(host: String, port: UInt16, timeoutSeconds: Int) throws {
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = SOCK_STREAM
@@ -353,19 +177,16 @@ private final class TcpSocket {
         let portStr = String(port)
         let rc = getaddrinfo(host, portStr, &hints, &res)
         guard rc == 0, let firstAddr = res else {
-            let gaiMsg = String(cString: gai_strerror(rc))
-            throw SmbError.connectionFailed("名前解決に失敗", cause: "getaddrinfo rc=\(rc): \(gaiMsg)")
+            throw SmbError.connectionFailed("名前解決に失敗")
         }
         defer { freeaddrinfo(res) }
 
-        var lastError: SmbError = .connectionFailed("到達不能", cause: "no reachable address")
+        var lastError: SmbError = .connectionFailed("到達不能")
         var current: UnsafeMutablePointer<addrinfo>? = firstAddr
 
         while let ai = current {
             let sock = Darwin.socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
             if sock < 0 {
-                let err = Darwin.errno
-                lastError = .connectionFailed("ソケット作成失敗", cause: "socket errno=\(err): \(Self.posixMessage(err))")
                 current = ai.pointee.ai_next
                 continue
             }
@@ -373,16 +194,6 @@ private final class TcpSocket {
             var yes: Int32 = 1
             setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
             setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, &yes, socklen_t(MemoryLayout<Int32>.size))
-
-            // VPNの小MTU・大容量一覧向けに送受信バッファサイズを明示
-            if options.socketRecvBufferSize > 0 {
-                var rcvBuf = options.socketRecvBufferSize
-                _ = setsockopt(sock, SOL_SOCKET, SO_RCVBUF, &rcvBuf, socklen_t(MemoryLayout<Int32>.size))
-            }
-            if options.socketSendBufferSize > 0 {
-                var sndBuf = options.socketSendBufferSize
-                _ = setsockopt(sock, SOL_SOCKET, SO_SNDBUF, &sndBuf, socklen_t(MemoryLayout<Int32>.size))
-            }
 
             // Non-blocking connect with poll timeout
             let origFlags = fcntl(sock, F_GETFL, 0)
@@ -392,49 +203,32 @@ private final class TcpSocket {
             var connected = false
             if cRes == 0 {
                 connected = true
-            } else {
-                let connectErr = Darwin.errno
-                if connectErr == EINPROGRESS {
-                    var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
-                    let pRes = Darwin.poll(&pfd, 1, Int32(options.connectTimeoutSeconds * 1000))
-                    if pRes > 0 {
-                        var soErr: Int32 = 0
-                        var soLen = socklen_t(MemoryLayout<Int32>.size)
-                        getsockopt(sock, SOL_SOCKET, SO_ERROR, &soErr, &soLen)
-                        if soErr == 0 {
-                            connected = true
-                        } else {
-                            lastError = .connectionFailed(
-                                Self.posixMessage(soErr),
-                                cause: "connect SO_ERROR errno=\(soErr): \(Self.posixMessage(soErr))"
-                            )
-                        }
-                    } else if pRes == 0 {
-                        lastError = .timeout(
-                            "接続タイムアウト（\(options.connectTimeoutSeconds)秒）",
-                            cause: "poll connect timeout (\(options.connectTimeoutSeconds)s)"
-                        )
+            } else if errno == EINPROGRESS {
+                var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
+                let pRes = Darwin.poll(&pfd, 1, Int32(timeoutSeconds * 1000))
+                if pRes > 0 {
+                    var soErr: Int32 = 0
+                    var soLen = socklen_t(MemoryLayout<Int32>.size)
+                    getsockopt(sock, SOL_SOCKET, SO_ERROR, &soErr, &soLen)
+                    if soErr == 0 {
+                        connected = true
                     } else {
-                        let pollErr = Darwin.errno
-                        lastError = .connectionFailed(
-                            Self.posixMessage(pollErr),
-                            cause: "poll errno=\(pollErr): \(Self.posixMessage(pollErr))"
-                        )
+                        lastError = .connectionFailed(String(cString: strerror(soErr)))
                     }
+                } else if pRes == 0 {
+                    lastError = .timeout
                 } else {
-                    lastError = .connectionFailed(
-                        Self.posixMessage(connectErr),
-                        cause: "connect errno=\(connectErr): \(Self.posixMessage(connectErr))"
-                    )
+                    lastError = .connectionFailed(String(cString: strerror(errno)))
                 }
+            } else {
+                lastError = .connectionFailed(String(cString: strerror(errno)))
             }
 
             if connected {
                 _ = fcntl(sock, F_SETFL, origFlags & ~O_NONBLOCK)
-                var rcvTv = timeval(tv_sec: options.receiveTimeoutSeconds, tv_usec: 0)
-                var sndTv = timeval(tv_sec: options.sendTimeoutSeconds, tv_usec: 0)
-                setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &rcvTv, socklen_t(MemoryLayout<timeval>.size))
-                setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &sndTv, socklen_t(MemoryLayout<timeval>.size))
+                var tv = timeval(tv_sec: 15, tv_usec: 0)
+                setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+                setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
                 self.fd = sock
                 return
             } else {
@@ -447,9 +241,7 @@ private final class TcpSocket {
     }
 
     func sendAll(_ data: [UInt8]) throws {
-        guard fd >= 0 else {
-            throw SmbError.disconnected("サーバーとの接続が切断されました。", cause: "socket fd closed before send")
-        }
+        guard fd >= 0 else { throw SmbError.disconnected }
         var sent = 0
         while sent < data.count {
             let n = data.withUnsafeBytes { raw -> Int in
@@ -457,33 +249,17 @@ private final class TcpSocket {
                 return Darwin.send(fd, base.advanced(by: sent), data.count - sent, 0)
             }
             if n < 0 {
-                let err = Darwin.errno
-                if err == EINTR { continue }
-                if err == EAGAIN || err == EWOULDBLOCK || err == ETIMEDOUT {
-                    throw SmbError.timeout(
-                        "送信タイムアウト（\(sendTimeoutSeconds)秒）",
-                        cause: "send errno=\(err): \(Self.posixMessage(err)) (sent=\(sent)/\(data.count))"
-                    )
-                }
-                throw SmbError.disconnected(
-                    "送信中に接続が切断されました。",
-                    cause: "send errno=\(err): \(Self.posixMessage(err)) (sent=\(sent)/\(data.count))"
-                )
+                if errno == EINTR { continue }
+                if errno == EAGAIN || errno == EWOULDBLOCK { throw SmbError.timeout }
+                throw SmbError.disconnected
             }
-            if n == 0 {
-                throw SmbError.disconnected(
-                    "送信中に相手から切断されました。",
-                    cause: "EOF on send (n=0, sent=\(sent)/\(data.count))"
-                )
-            }
+            if n == 0 { throw SmbError.disconnected }
             sent += n
         }
     }
 
     func recvExact(_ count: Int) throws -> [UInt8] {
-        guard fd >= 0 else {
-            throw SmbError.disconnected("サーバーとの接続が切断されました。", cause: "socket fd closed before recv")
-        }
+        guard fd >= 0 else { throw SmbError.disconnected }
         if count == 0 { return [] }
         var buf = [UInt8](repeating: 0, count: count)
         var received = 0
@@ -493,25 +269,11 @@ private final class TcpSocket {
                 return Darwin.recv(fd, base.advanced(by: received), count - received, 0)
             }
             if n < 0 {
-                let err = Darwin.errno
-                if err == EINTR { continue }
-                if err == EAGAIN || err == EWOULDBLOCK || err == ETIMEDOUT {
-                    throw SmbError.timeout(
-                        "受信タイムアウト（\(receiveTimeoutSeconds)秒）",
-                        cause: "recv errno=\(err): \(Self.posixMessage(err)) (received=\(received)/\(count))"
-                    )
-                }
-                throw SmbError.disconnected(
-                    "受信中に接続が切断されました。",
-                    cause: "recv errno=\(err): \(Self.posixMessage(err)) (received=\(received)/\(count))"
-                )
+                if errno == EINTR { continue }
+                if errno == EAGAIN || errno == EWOULDBLOCK { throw SmbError.timeout }
+                throw SmbError.disconnected
             }
-            if n == 0 {
-                throw SmbError.disconnected(
-                    "受信中に相手から切断されました。",
-                    cause: "EOF on recv (n=0, received=\(received)/\(count))"
-                )
-            }
+            if n == 0 { throw SmbError.disconnected }
             received += n
         }
         return buf
@@ -561,7 +323,6 @@ final class SmbClient {
     private static let fileAttrSystem: UInt32 = 0x00000004
     private static let fileAttrDirectory: UInt32 = 0x00000010
 
-    private let options: SmbTransportOptions
     private let socket = TcpSocket()
     private var messageId: UInt64 = 0
     private var sessionId: UInt64 = 0
@@ -571,41 +332,18 @@ final class SmbClient {
     private var signingEnabled: Bool = false
     private var signingKey: [UInt8] = []
     private var preauthHash: [UInt8] = [UInt8](repeating: 0, count: 64)
-    private var maxTransactSize: UInt32
     private var maxWriteSize: UInt32 = 65536
     private var maxReadSize: UInt32 = 65536
     private var clientGuid: [UInt8] = CryptoPrimitives.randomBytes(16)
     private var currentHost: String = ""
     private var loggedIn: Bool = false
 
-    init(options: SmbTransportOptions = .standard) {
-        self.options = options
-        self.maxTransactSize = options.maxTransactSize
-    }
-
-    private static func commandName(_ cmd: UInt16) -> String {
-        switch cmd {
-        case cmdNegotiate: return "SMB2_NEGOTIATE"
-        case cmdSessionSetup: return "SMB2_SESSION_SETUP"
-        case cmdLogoff: return "SMB2_LOGOFF"
-        case cmdTreeConnect: return "SMB2_TREE_CONNECT"
-        case cmdTreeDisconnect: return "SMB2_TREE_DISCONNECT"
-        case cmdCreate: return "SMB2_CREATE"
-        case cmdClose: return "SMB2_CLOSE"
-        case cmdRead: return "SMB2_READ"
-        case cmdWrite: return "SMB2_WRITE"
-        case cmdIoctl: return "SMB2_IOCTL"
-        case cmdQueryDirectory: return "SMB2_QUERY_DIRECTORY"
-        default: return String(format: "SMB2_0x%04X", cmd)
-        }
-    }
-
     func connectAndAuthenticate(config: SmbConnectionConfig, forceGuest: Bool) throws {
         let host = config.host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { throw SmbError.invalidHost }
         currentHost = host
 
-        try socket.connect(host: host, port: 445, options: options)
+        try socket.connect(host: host, port: 445, timeoutSeconds: 10)
         try negotiate()
         try sessionSetup(config: config, forceGuest: forceGuest || config.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         loggedIn = true
@@ -648,27 +386,16 @@ final class SmbClient {
     }
 
     private func readNetBIOS() throws -> [UInt8] {
-        var keepAliveCount = 0
         while true {
             let hdr = try socket.recvExact(4)
             let msgType = hdr[0]
             let length = (Int(hdr[1]) << 16) | (Int(hdr[2]) << 8) | Int(hdr[3])
             if msgType == 0x85 {
-                // Keep-alive packet; ignore (with upper bound to avoid infinite loop)
-                keepAliveCount += 1
-                if keepAliveCount > 60 {
-                    throw SmbError.timeout(
-                        "応答待ちタイムアウト（Keep-Alive継続）",
-                        cause: "received >60 NetBIOS keep-alive frames"
-                    )
-                }
+                // Keep-alive packet; ignore
                 continue
             }
             guard msgType == 0x00, length >= 4, length <= 16 * 1024 * 1024 else {
-                throw SmbError.protocolError(
-                    "不正なNetBIOSフレーム",
-                    cause: String(format: "NetBIOS msgType=0x%02X length=%d", msgType, length)
-                )
+                throw SmbError.protocolError("不正なNetBIOSフレーム")
             }
             return try socket.recvExact(length)
         }
@@ -710,21 +437,14 @@ final class SmbClient {
 
     private func parseResponse(_ raw: [UInt8]) throws -> Smb2Response {
         guard raw.count >= 64 else {
-            throw SmbError.protocolError(
-                "SMB2応答が短すぎます",
-                cause: "rawLength=\(raw.count) (<64)"
-            )
+            throw SmbError.protocolError("SMB2応答が短すぎます")
         }
         let magic = Array(raw[0..<4])
         if magic == Self.smb1Magic {
             throw SmbError.smb1Unsupported
         }
         guard magic == Self.smb2Magic else {
-            let magicHex = magic.map { String(format: "%02X", $0) }.joined()
-            throw SmbError.protocolError(
-                "非対応プロトコル応答",
-                cause: "magic=0x\(magicHex) rawLength=\(raw.count)"
-            )
+            throw SmbError.protocolError("非対応プロトコル応答")
         }
         var r = ByteReader(raw, offset: 8)
         let status = r.readU32LE() ?? 0
@@ -748,8 +468,7 @@ final class SmbClient {
         allowSigning: Bool = true
     ) throws -> (request: [UInt8], response: Smb2Response) {
         let shouldSign = allowSigning && signingEnabled && !signingKey.isEmpty
-        var (header, msgId) = buildHeader(command: command, treeId: treeId, creditCharge: creditCharge, shouldSign: shouldSign)
-        let cmdLabel = Self.commandName(command)
+        var (header, _) = buildHeader(command: command, treeId: treeId, creditCharge: creditCharge, shouldSign: shouldSign)
         header.append(contentsOf: body)
         if shouldSign {
             let sig = computeSignature(for: header)
@@ -757,48 +476,23 @@ final class SmbClient {
                 header[48 + i] = sig[i]
             }
         }
-        var lastStatus: UInt32? = nil
-        var lastFlags: UInt32? = nil
-        do {
-            try writeNetBIOS(header)
+        try writeNetBIOS(header)
 
-            var pendingCount = 0
-            while true {
-                let rawResp = try readNetBIOS()
-                let parsed = try parseResponse(rawResp)
-                lastStatus = parsed.status
-                lastFlags = parsed.flags
-                if parsed.status == Self.statusPending {
-                    // Async interim response; wait for final response
-                    pendingCount += 1
-                    if pendingCount > 60 {
-                        throw SmbError.timeout(
-                            "応答待ちタイムアウト（STATUS_PENDING継続）",
-                            cause: "exceeded 60 STATUS_PENDING interim responses"
-                        )
-                    }
-                    continue
-                }
-                return (header, parsed)
+        while true {
+            let rawResp = try readNetBIOS()
+            let parsed = try parseResponse(rawResp)
+            if parsed.status == Self.statusPending {
+                // Async interim response; wait for final response
+                continue
             }
-        } catch let smbErr as SmbError {
-            throw smbErr.withCommandContext(
-                command: cmdLabel,
-                messageId: msgId,
-                status: lastStatus,
-                flags: lastFlags
-            )
+            return (header, parsed)
         }
     }
 
     // MARK: - Negotiate & Session Setup
 
     private func negotiate() throws {
-        let allDialects: [UInt16] = [0x0202, 0x0210, 0x0300, 0x0302, 0x0311]
-        let filteredDialects = allDialects.filter { $0 <= options.maxDialect }
-        let dialects = filteredDialects.isEmpty ? [0x0202] : filteredDialects
-        let includePreauth = dialects.contains(0x0311)
-
+        let dialects: [UInt16] = [0x0202, 0x0210, 0x0300, 0x0302, 0x0311]
         var w = ByteWriter()
         w.writeU16LE(36) // StructureSize
         w.writeU16LE(UInt16(dialects.count))
@@ -807,41 +501,31 @@ final class SmbClient {
         w.writeU32LE(0x00000000) // Capabilities (no encryption advertised)
         w.writeBytes(clientGuid)
 
-        if includePreauth {
-            // NegotiateContextOffset: 64(hdr) + 36(body) + 10(dialects) + 2(pad) = 112 (8-byte aligned)
-            w.writeU32LE(112)
-            w.writeU16LE(1) // NegotiateContextCount = 1 (Preauth Integrity)
-            w.writeU16LE(0) // Reserved2
-            for d in dialects {
-                w.writeU16LE(d)
-            }
-            w.writeZeros(2) // Pad to 112 bytes
+        // NegotiateContextOffset: 64(hdr) + 36(body) + 10(dialects) + 2(pad) = 112 (8-byte aligned)
+        w.writeU32LE(112)
+        w.writeU16LE(1) // NegotiateContextCount = 1 (Preauth Integrity)
+        w.writeU16LE(0) // Reserved2
 
-            // SMB2_PREAUTH_INTEGRITY_CAPABILITIES (0x0001)
-            w.writeU16LE(0x0001) // ContextType
-            w.writeU16LE(38)     // DataLength (2 + 2 + 2 + 32)
-            w.writeU32LE(0)      // Reserved
-            w.writeU16LE(1)      // HashAlgorithmCount
-            w.writeU16LE(32)     // SaltLength
-            w.writeU16LE(0x0001) // SHA-512
-            w.writeBytes(CryptoPrimitives.randomBytes(32))
-        } else {
-            // SMB 2.0.2〜3.0.2 ではこの8バイトは ClientStartTime (0)
-            w.writeU64LE(0)
-            for d in dialects {
-                w.writeU16LE(d)
-            }
+        for d in dialects {
+            w.writeU16LE(d)
         }
+        w.writeZeros(2) // Pad to 112 bytes
+
+        // SMB2_PREAUTH_INTEGRITY_CAPABILITIES (0x0001)
+        w.writeU16LE(0x0001) // ContextType
+        w.writeU16LE(38)     // DataLength (2 + 2 + 2 + 32)
+        w.writeU32LE(0)      // Reserved
+        w.writeU16LE(1)      // HashAlgorithmCount
+        w.writeU16LE(32)     // SaltLength
+        w.writeU16LE(0x0001) // SHA-512
+        w.writeBytes(CryptoPrimitives.randomBytes(32))
 
         let (reqBytes, resp) = try sendAndReceive(command: Self.cmdNegotiate, body: w.bytes, treeId: 0, allowSigning: false)
         guard resp.status == Self.statusSuccess else {
             throw SmbError.ntStatus(resp.status, "ネゴシエーション失敗")
         }
         guard resp.body.count >= 40 else {
-            throw SmbError.protocolError(
-                "NEGOTIATE応答が不正です",
-                cause: String(format: "command=SMB2_NEGOTIATE,mid=%llu,status=0x%08X,flags=0x%04X / bodyLength=%d (<40)", resp.messageId, resp.status, resp.flags, resp.body.count)
-            )
+            throw SmbError.protocolError("NEGOTIATE応答が不正です")
         }
 
         var r = ByteReader(resp.body, offset: 2)
@@ -850,8 +534,7 @@ final class SmbClient {
         _ = r.readU16LE() // NegotiateContextCount
         _ = r.readBytes(16) // ServerGuid
         _ = r.readU32LE() // Capabilities
-        let serverMaxTransact = max(4096, r.readU32LE() ?? 65536)
-        maxTransactSize = min(serverMaxTransact, options.maxTransactSize)
+        _ = r.readU32LE() // MaxTransactSize
         maxReadSize = max(4096, r.readU32LE() ?? 65536)
         maxWriteSize = max(4096, r.readU32LE() ?? 65536)
 
@@ -955,7 +638,7 @@ final class SmbClient {
             || (sessionFlags & Self.sessionFlagIsGuest) != 0
             || (sessionFlags & Self.sessionFlagIsNull) != 0
 
-        if !isGuestOrNull && (signingRequired || (options.preferSigning && dialect == 0x0311)) {
+        if !isGuestOrNull && (signingRequired || dialect == 0x0311) {
             var key16 = Array(exportedKey.prefix(16))
             if key16.count < 16 {
                 key16.append(contentsOf: [UInt8](repeating: 0, count: 16 - key16.count))
@@ -1176,7 +859,7 @@ final class SmbClient {
                 // LAST_FRAG received
                 break
             }
-            chunk = try pipeRead(fileId: pipeId, length: maxTransactSize)
+            chunk = try pipeRead(fileId: pipeId, length: 65536)
         }
 
         return parseShareEnumAllStub(fullStub)
@@ -1193,7 +876,7 @@ final class SmbClient {
         w.writeU32LE(0)   // MaxInputResponse
         w.writeU32LE(0)   // OutputOffset (0 when OutputCount == 0)
         w.writeU32LE(0)   // OutputCount
-        w.writeU32LE(maxTransactSize) // MaxOutputResponse
+        w.writeU32LE(65536) // MaxOutputResponse
         w.writeU32LE(0x00000001) // SMB2_0_IOCTL_IS_FSCTL
         w.writeU32LE(0)   // Reserved2
         w.writeBytes(input)
@@ -1328,12 +1011,7 @@ final class SmbClient {
         var first = true
         let pattern = CryptoPrimitives.utf16LE("*")
 
-        let outputBufferLength = min(options.queryDirectoryOutputBufferLength, maxTransactSize)
-
         while true {
-            if Task.isCancelled {
-                throw CancellationError()
-            }
             var w = ByteWriter()
             w.writeU16LE(33) // StructureSize
             w.writeU8(0x25)  // FileIdBothDirectoryInformation
@@ -1342,7 +1020,7 @@ final class SmbClient {
             w.writeBytes(dirId)
             w.writeU16LE(96) // FileNameOffset (64 + 32)
             w.writeU16LE(UInt16(pattern.count))
-            w.writeU32LE(outputBufferLength) // OutputBufferLength (VPN小MTU向けに16KB/8KB制限)
+            w.writeU32LE(65536) // OutputBufferLength
             w.writeBytes(pattern)
             first = false
 
@@ -1353,31 +1031,12 @@ final class SmbClient {
             guard resp.status == Self.statusSuccess else {
                 throw SmbError.ntStatus(resp.status, "フォルダ列挙失敗")
             }
-            guard resp.body.count >= 8 else {
-                throw SmbError.protocolError(
-                    "SMB2_QUERY_DIRECTORY応答が短すぎます",
-                    cause: String(
-                        format: "command=SMB2_QUERY_DIRECTORY,mid=%llu,status=0x%08X,flags=0x%04X / bodyLength=%d (<8)",
-                        resp.messageId, resp.status, resp.flags, resp.body.count
-                    )
-                )
-            }
+            guard resp.body.count >= 8 else { break }
             var r = ByteReader(resp.body, offset: 2)
             let outOff = Int(r.readU16LE() ?? 0)
             let outLen = Int(r.readU32LE() ?? 0)
-            if outLen == 0 {
-                break
-            }
             let relStart = outOff - 64
-            guard relStart >= 0, outLen <= resp.body.count - relStart else {
-                throw SmbError.protocolError(
-                    "SMB2_QUERY_DIRECTORY応答バッファ長が不正です",
-                    cause: String(
-                        format: "command=SMB2_QUERY_DIRECTORY,mid=%llu,status=0x%08X,flags=0x%04X / outOff=%d,outLen=%d,bodyLength=%d",
-                        resp.messageId, resp.status, resp.flags, outOff, outLen, resp.body.count
-                    )
-                )
-            }
+            guard outLen > 0, relStart >= 0, relStart + outLen <= resp.body.count else { break }
 
             let buf = Array(resp.body[relStart..<(relStart + outLen)])
             var pos = 0
@@ -1410,7 +1069,7 @@ final class SmbClient {
                     }
                 }
 
-                if nextOffset == 0 || nextOffset > buf.count - pos { break }
+                if nextOffset == 0 { break }
                 pos += nextOffset
             }
         }
@@ -1511,7 +1170,7 @@ final class SmbClient {
         }
         defer { try? smbClose(fileId: fid) }
 
-        let chunkSize = max(4096, min(Int(maxWriteSize), options.writeChunkSizeCap))
+        let chunkSize = max(4096, min(Int(maxWriteSize), 65536))
         var fileOffset: UInt64 = 0
 
         while true {

@@ -66,6 +66,8 @@ jobs:
         run: |
           APP_PATH="build/SMBUploader.xcarchive/Products/Applications/SMBUploader.app"
           test -d "$APP_PATH"
+          test -d "$APP_PATH/PlugIns"
+          find "$APP_PATH/PlugIns" -maxdepth 1 -name "*.appex" -print -quit | grep -q .
           rm -rf build/Payload build/SMBUploader.ipa
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/

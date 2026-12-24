@@ -227,7 +227,7 @@ final class AppViewModel: ObservableObject {
                 guard !Task.isCancelled else { return }
                 self.rawEntries = []
                 self.displayedEntries = []
-                self.errorMessage = "一覧の取得に失敗しました：\(SmbError.formatErrorWithCause(error))"
+                self.errorMessage = "一覧の取得に失敗しました：\(error.localizedDescription)"
                 self.isLoading = false
             }
         }

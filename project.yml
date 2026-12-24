@@ -8,7 +8,7 @@ settings:
     SWIFT_VERSION: "5.9"
     SWIFT_STRICT_CONCURRENCY: minimal
     MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "3"
     SDKROOT: iphoneos
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     DEVELOPMENT_TEAM: ""
@@ -32,6 +32,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
+    dependencies:
+      - target: SMBUploaderShare
+        embed: true
+        codeSign: false
     info:
       path: App/Info.plist
       properties:
@@ -81,3 +85,23 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     scheme:
       gatherCoverageData: false
+
+  SMBUploaderShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+      - path: App/Sources/Models/Models.swift
+      - path: App/Sources/Utils/FileHelpers.swift
+      - path: App/Sources/Data/CryptoPrimitives.swift
+      - path: App/Sources/Data/NtlmAuth.swift
+      - path: App/Sources/Data/SmbClient.swift
+      - path: App/Sources/Data/SmbRepository.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.ari20260322.smbuploader.share
+        PRODUCT_NAME: SMBUploaderShare
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"

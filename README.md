@@ -18,10 +18,10 @@ GitHub Actions (`macos-26` / Xcode 26) で **未署名 IPA (`SMBUploader.ipa`)**
 - **LAN 自動検索**
   - Bonjour/mDNS (`_smb._tcp.`) + ローカル IPv4 `/24` の TCP 445 ポートスキャン
 - **セキュリティ**
-  - パスワードは iOS Keychain に保存、その他の設定とフォルダ作成タイムスタンプは UserDefaults に保存。
+  - メインアプリのパスワードは iOS Keychain に保存。Share Extension側のパスワードもExtension専用Keychainに保存。その他の設定とフォルダ作成タイムスタンプは UserDefaults に保存。
 - **外部ファイル受信・アップロード**
-  - 「ファイル」アプリ・他アプリの共有／「このアプリで開く」（`CFBundleDocumentTypes`）および `smbuploader://` URL スキーム経由で受信バナーを表示（無料 Apple ID + AltStore Classic で App ID 消費1個・署名エラー回避のため、App Extension / App Group なしの単一ターゲット構成）。
-  - アプリ内の `+` ボタンから「ファイルから選択」と「写真・ビデオから選択」の両方に対応。
+  - アプリ内の `+` ボタンから「ファイルから選択」と「写真・ビデオから選択」に対応。
+  - 写真アプリなどの共有シートには `SMBUploaderShare` Share Extensionを表示し、選択された複数画像・動画・ファイルをExtension内からSMBへ直接アップロード。
 
 ## 注意事項
 
@@ -30,3 +30,26 @@ GitHub Actions (`macos-26` / Xcode 26) で **未署名 IPA (`SMBUploader.ipa`)**
 - 外部からの初回スキャン時、iOS の「ローカルネットワーク」許可ダイアログが表示されます。許可してください。
 - GitHub Actions 成果物: Artifact 名 `SMBUploader-ipa`（中身: `SMBUploader.ipa`）
 - Bundle ID: `io.github.ari20260322.smbuploader`（iOS 16.0+ / iPhone・iPad 対応）
+
+
+## v4 修正：共有シートと複数ファイル選択
+
+- `SMBUploaderShare` Share Extensionを追加しました。Photosの写真・動画、およびFilesなどから共有されたファイルを受け取るActivation Ruleを設定しています。
+- Share Extensionは受け取った複数項目を一時保存し、SMB2/SMB3でそのままNASへ順番にアップロードします。同名ファイルは既存の `SmbClient.resolveUniqueNameConnected` で別名にします。
+- Share Extensionはメインアプリとは別プロセスです。無料Apple ID / AltStore Classicでの利用を優先してApp Groups entitlementを使用せず、Extension内でSMB接続・アップロードを完結させます。そのため、共有シート側の接続先設定（ホスト・共有名・保存先フォルダ・認証情報）はメインアプリの設定とは別に初回入力し、Extension専用Keychain / UserDefaultsに保存します。
+- Filesアプリの複数選択は `UIDocumentPickerViewController.allowsMultipleSelection = true` のまま、選択された全URLをSecurity-Scoped Access + `NSFileCoordinator` で個別コピーしてから一括アップロードへ渡すように修正しました。File Providerが調停に対応しない場合は直接コピーへフォールバックします。
+- ファイル選択シートと写真選択シートは同一の `.sheet` に統合し、SwiftUIの複数sheet競合を避けています。
+
+## 共有シートの使い方
+1. 写真アプリで写真または動画を複数選択し、共有を開きます。
+2. アプリ一覧から「SMBアップローダー」を選択します（見当たらない場合は共有シートの「その他」から有効にします）。
+3. 初回は共有シート内でNASのホスト/IP、共有フォルダ、必要ならユーザー名・パスワードを入力します。次回以降はExtension側に保存した値が使われます。
+4. 「SMBへアップロード」を押すと選択した全項目を順番に送信します。
+5. Filesアプリからは、アプリ内の＋→ファイル選択で複数項目を選びます。
+
+※ Share Extensionはメインアプリと別プロセスのため、メインアプリの保存済み接続設定・現在のフォルダは共有しません。Extension側で接続先を一度設定してください。Share Extensionを追加したため、AltStore Classicでは本体に加えてExtension用のApp IDも必要になります。
+
+## v4.1 仕様上の注意
+- Share Extensionは選択した写真・動画・ファイルを受信後、Extension画面内で直接SMBアップロードします。メインアプリを自動起動してファイルを渡す方式ではありません。
+- 無料Apple IDのPersonal TeamでApp Groupsを使う構成は避けています。Appleの対応capabilities一覧ではApp Groupsは無料のApple Developer列に含まれず、AltStore Classicも利用可能なentitlementに制限があります。
+- Share Extension側の接続設定はメインアプリとは独立しています。ホスト/IP、共有フォルダ、保存先フォルダ、認証情報をExtensionで初回設定してください。
