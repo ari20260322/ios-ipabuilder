@@ -369,6 +369,7 @@ struct MainView: View {
                 .font(.system(size: 13))
                 .foregroundColor(Theme.errorRed)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
             Spacer()
         }
         .padding(.horizontal, 14)
