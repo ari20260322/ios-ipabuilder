@@ -1,9 +1,1 @@
-[
-  {
-    "slug": "av-player",
-    "name": "AV player",
-    "description": "supjav.com 用スタンドアロン表示（ポップアップ・トップ遷移抑止サンドボックスPWA）",
-    "icon": "av-player/icons/icon-192.png",
-    "updatedAt": "2027-01-01 17:49"
-  }
-]
+[]
