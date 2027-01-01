@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PWA Test">
+  <meta name="theme-color" content="#141414">
+  <title>PWA Test</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-left">
+        <img src="./icons/icon-192.png" alt="" class="app-icon">
+        <div>
+          <h1>PWA Test</h1>
+          <p class="subtitle">v1.0.0 · cache: <span id="cacheLabel">pwa-test-v1</span></p>
+        </div>
+      </div>
+      <a class="link-btn" href="../">一覧へ</a>
+    </header>
+
+    <div id="sharedBanner" class="banner" hidden>
+      <span id="sharedBannerText"></span>
+      <button id="applySharedBtn" class="btn-mini">反映</button>
+    </div>
+
+    <div id="updateBanner" class="banner banner-update" hidden>
+      <span>新しいバージョンが見つかりました</span>
+      <button id="reloadBtn" class="btn-mini">再読み込み</button>
+    </div>
+
+    <main class="grid">
+      <section class="card">
+        <h2>動作ステータス</h2>
+        <div class="status-list">
+          <div class="status-row">
+            <span class="label">ネットワーク</span>
+            <span id="netStatus" class="badge">確認中</span>
+          </div>
+          <div class="status-row">
+            <span class="label">起動モード</span>
+            <span id="modeStatus" class="badge">確認中</span>
+          </div>
+          <div class="status-row">
+            <span class="label">Service Worker</span>
+            <span id="swStatus" class="badge">確認中</span>
+          </div>
+          <div class="status-row">
+            <span class="label">保存キー</span>
+            <span class="mono">pwa-test:state</span>
+          </div>
+        </div>
+        <div class="row-actions">
+          <button id="checkUpdateBtn" class="btn">更新確認</button>
+          <button id="soundTestBtn" class="btn">テスト音</button>
+          <label class="toggle">
+            <input type="checkbox" id="soundEnabled" checked>
+            <span>音ON</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>タップカウンター（保存テスト）</h2>
+        <div class="counter-box">
+          <div id="countValue" class="counter-num">0</div>
+          <div id="lastSaved" class="hint">未保存</div>
+        </div>
+        <div class="row-actions">
+          <button id="incBtn" class="btn btn-primary">+1 カウント</button>
+          <button id="decBtn" class="btn">-1</button>
+          <button id="resetCountBtn" class="btn btn-ghost">0に戻す</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>メモ（分離保存テスト）</h2>
+        <textarea id="memoInput" rows="3" placeholder="ここに入力して保存 → 再起動や更新後に残っているか確認"></textarea>
+        <div class="row-actions">
+          <button id="saveMemoBtn" class="btn btn-primary">保存</button>
+          <button id="clearMemoBtn" class="btn btn-ghost">消去</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>共有 &amp; バックアップ</h2>
+        <p class="hint">現在のカウント値をURLパラメータ（<code>?c=数値</code>）に付けて共有します。</p>
+        <div class="row-actions">
+          <button id="shareBtn" class="btn btn-primary">URLを共有</button>
+          <button id="copyUrlBtn" class="btn">URLコピー</button>
+        </div>
+        <div class="divider"></div>
+        <div class="row-actions">
+          <button id="exportBtn" class="btn">JSON書き出し</button>
+          <label class="btn file-label">
+            JSON復元
+            <input type="file" id="importInput" accept="application/json,.json" hidden>
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
