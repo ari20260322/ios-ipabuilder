@@ -1,9 +1,1 @@
-[
-  {
-    "slug": "pwa-test",
-    "name": "PWA Test",
-    "description": "生成・GitHub Pages公開・Webhook通知・データ分離のテスト用PWA",
-    "icon": "pwa-test/icons/icon-192.png",
-    "updatedAt": "2027-01-01 17:41"
-  }
-]
+[]
