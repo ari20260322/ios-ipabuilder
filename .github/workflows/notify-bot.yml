@@ -1,0 +1,29 @@
+name: Notify PWA Ready via Bot
+
+on:
+  repository_dispatch:
+    types: [pwa_ready]
+
+permissions:
+  issues: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post PWA URL to Issue #1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: "1"
+          BODY: ${{ github.event.client_payload.body }}
+        run: |
+          if [ -z "$BODY" ]; then exit 1; fi
+          jq -n --arg body "$BODY" '{body: $body}' | \
+            curl -sSf -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${REPO}/issues/${ISSUE_NUMBER}/comments" \
+              -d @-

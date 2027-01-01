@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="My PWA Apps">
+  <meta name="theme-color" content="#141414">
+  <title>My PWA Apps</title>
+  <style>
+    :root { --bg:#141414; --card:#202020; --border:#303030; --text:#f3f3f3; --sub:#9e9e9e; --accent:#e0a96d; }
+    * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+    html,body { min-height:100dvh; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif; }
+    .wrap { max-width:960px; margin:0 auto; padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px)); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+    h1 { font-size:22px; font-weight:700; letter-spacing:.02em; }
+    .count { font-size:12px; color:var(--sub); }
+    .search { width:100%; height:44px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); padding:0 14px; font-size:15px; margin-bottom:18px; outline:none; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+    .card { display:flex; align-items:center; gap:12px; padding:14px; border-radius:14px; background:var(--card); border:1px solid var(--border); color:inherit; text-decoration:none; }
+    .card:active { opacity:.8; }
+    .icon { width:48px; height:48px; border-radius:12px; background:#2c2c2c; color:var(--accent); display:grid; place-items:center; font-size:20px; font-weight:700; overflow:hidden; flex:none; }
+    .icon img { width:100%; height:100%; object-fit:cover; }
+    .info { min-width:0; flex:1; }
+    .name { font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .desc { font-size:12px; color:var(--sub); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .date { font-size:11px; color:#777; margin-top:5px; }
+    .empty { color:var(--sub); font-size:14px; padding:48px 0; text-align:center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>My PWA Apps</h1>
+      <span class="count" id="count"></span>
+    </header>
+    <input class="search" id="q" type="search" placeholder="アプリを検索...">
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>まだアプリが登録されていません。</div>
+  </div>
+  <script>
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let all = [];
+    const render = () => {
+      const kw = document.getElementById('q').value.trim().toLowerCase();
+      const list = kw ? all.filter((a) => (a.name + ' ' + a.slug + ' ' + a.description).toLowerCase().includes(kw)) : all;
+      document.getElementById('count').textContent = list.length + ' apps';
+      document.getElementById('empty').hidden = list.length > 0;
+      document.getElementById('grid').innerHTML = list.map((a) => {
+        const initial = esc((a.name || a.slug || '?').slice(0, 1).toUpperCase());
+        const img = a.icon ? '<img src="./' + esc(a.icon) + '" alt="" onerror="this.remove()">' : '';
+        return '<a class="card" href="./' + encodeURIComponent(a.slug) + '/">'
+          + '<div class="icon">' + img + initial + '</div>'
+          + '<div class="info">'
+          + '<div class="name">' + esc(a.name || a.slug) + '</div>'
+          + (a.description ? '<div class="desc">' + esc(a.description) + '</div>' : '')
+          + '<div class="date">' + esc(a.updatedAt || '') + '</div>'
+          + '</div></a>';
+      }).join('');
+    };
+    document.getElementById('q').addEventListener('input', render);
+    fetch('./apps.json?t=' + Date.now()).then((r) => r.ok ? r.json() : []).then((data) => {
+      all = Array.isArray(data) ? data : [];
+      render();
+    }).catch(() => render());
+  </script>
+</body>
+</html>
