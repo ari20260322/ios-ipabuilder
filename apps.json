@@ -1,5 +1,12 @@
 [
   {
+    "slug": "av-player-v2",
+    "name": "AV player",
+    "description": "supjav.com 用スタンドアロン表示（通常iframe / sandbox切替対応PWA）",
+    "icon": "av-player-v2/icons/icon-192.png",
+    "updatedAt": "2027-01-01 17:53"
+  },
+  {
     "slug": "av-player",
     "name": "AV player",
     "description": "supjav.com 用スタンドアロン表示（ポップアップ・トップ遷移抑止サンドボックスPWA）",
