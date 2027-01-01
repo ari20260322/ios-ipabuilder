@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "slug": "star-heart-game",
+    "name": "ほしとハート",
+    "description": "線の上を1つずつ動かして相手の陣地に3つ揃える2人対戦ゲーム（パス2回で負け）",
+    "icon": "star-heart-game/icons/icon-192.png",
+    "updatedAt": "2027-01-01 18:46"
+  }
+]

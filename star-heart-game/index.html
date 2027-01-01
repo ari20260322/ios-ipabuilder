@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ほしとハート">
+  <meta name="theme-color" content="#141414">
+  <title>ほしとハートの陣地とり</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="nav-btn" href="../" aria-label="一覧へ">一覧へ</a>
+        <h1 class="app-title">ほしとハート</h1>
+      </div>
+      <div class="topbar-right">
+        <button id="settingsBtn" class="nav-btn" type="button" aria-haspopup="dialog" aria-controls="settingsModal">設定</button>
+      </div>
+    </header>
+
+    <section class="status-area" aria-label="手番とパス回数">
+      <div class="players-row">
+        <div id="cardStar" class="player-card player-star" aria-live="polite">
+          <div class="player-head">
+            <span class="mini-icon" aria-hidden="true">
+              <svg viewBox="0 0 100 100"><path d="M50 9 L61.8 34.1 L89.4 37.6 L69.1 56.7 L74.3 84 L50 70.6 L25.7 84 L30.9 56.7 L10.6 37.6 L38.2 34.1 Z" fill="#fcd34d" stroke="#f59e0b" stroke-width="5" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="player-name">ほし</span>
+            <span id="badgeStar" class="turn-badge">手番</span>
+          </div>
+          <div class="player-meta">
+            <span class="goal-dir">→ 右へ</span>
+            <span class="pass-meter" id="passMeterStar" aria-label="ほしのパス回数">
+              <span class="pass-label">パス</span>
+              <span class="pass-pip" data-pip="0"></span>
+              <span class="pass-pip" data-pip="1"></span>
+              <span class="pass-num" id="passCountStar">0/2</span>
+            </span>
+          </div>
+        </div>
+
+        <div id="cardHeart" class="player-card player-heart" aria-live="polite">
+          <div class="player-head">
+            <span class="mini-icon" aria-hidden="true">
+              <svg viewBox="0 0 100 100"><path d="M50 86 C48 84 14 60 14 35 C14 21 25 11 37 11 C44 11 48 16 50 21 C52 16 56 11 63 11 C75 11 86 21 86 35 C86 60 52 84 50 86 Z" fill="#fb5472" stroke="#e11d48" stroke-width="4" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="player-name">ハート</span>
+            <span id="badgeHeart" class="turn-badge">手番</span>
+          </div>
+          <div class="player-meta">
+            <span class="goal-dir">← 左へ</span>
+            <span class="pass-meter" id="passMeterHeart" aria-label="ハートのパス回数">
+              <span class="pass-label">パス</span>
+              <span class="pass-pip" data-pip="0"></span>
+              <span class="pass-pip" data-pip="1"></span>
+              <span class="pass-num" id="passCountHeart">0/2</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <p id="noticeBar" class="notice-bar" role="status" aria-live="polite">ほしの番です（線の上を1つ動かせます）</p>
+    </section>
+
+    <main class="board-stage">
+      <div id="boardCard" class="board-card">
+        <div id="boardWrap" class="board-wrap" role="application" aria-label="ほしとハートの陣地とり盤面">
+          <svg id="boardSvg" class="board-svg" viewBox="0 0 800 500" aria-hidden="true">
+            <!-- Left goal band (Heart goal / Star start) -->
+            <rect x="46" y="64" width="128" height="390" rx="28" class="goal-zone goal-zone-left"/>
+            <text x="110" y="42" text-anchor="middle" class="zone-label zone-label-heart">♥ ゴール</text>
+
+            <!-- Right goal band (Star goal / Heart start) -->
+            <rect x="626" y="64" width="128" height="390" rx="28" class="goal-zone goal-zone-right"/>
+            <text x="690" y="42" text-anchor="middle" class="zone-label zone-label-star">★ ゴール</text>
+
+            <!-- Static lines & highlighted lines populated by JS -->
+            <g id="edgesLayer"></g>
+            <!-- Static intersection nodes -->
+            <g id="nodesLayer"></g>
+          </svg>
+          <!-- Interactive node targets & draggable pieces -->
+          <div id="targetsLayer" class="targets-layer"></div>
+          <div id="piecesLayer" class="pieces-layer"></div>
+        </div>
+      </div>
+    </main>
+
+    <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+    <footer class="action-bar">
+      <button id="undoBtn" class="act-btn act-secondary" type="button" disabled>戻す</button>
+      <button id="passBtn" class="act-btn act-pass" type="button">パス (0/2)</button>
+      <button id="resetBtn" class="act-btn act-secondary" type="button">リセット</button>
+    </footer>
+
+    <!-- Compact bar shown only if user dismisses win overlay to inspect board -->
+    <div id="winInspectBar" class="win-inspect-bar" hidden>
+      <span id="winInspectText"></span>
+      <button id="showWinAgainBtn" class="act-btn act-primary-sm" type="button">結果を表示</button>
+    </div>
+  </div>
+
+  <!-- Huge Victory Overlay -->
+  <div id="winOverlay" class="overlay win-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+    <div class="win-card">
+      <div id="winEmblem" class="win-emblem" aria-hidden="true"></div>
+      <h2 id="winTitle" class="win-title">ほしの勝ち！</h2>
+      <p id="winReason" class="win-reason">相手の陣地に3つ揃えました！</p>
+      <div class="win-actions">
+        <button id="playAgainBtn" class="win-btn-main" type="button">もう1回あそぶ</button>
+        <div class="win-actions-sub">
+          <button id="winUndoBtn" class="win-btn-sub" type="button">1手戻す</button>
+          <button id="viewBoardBtn" class="win-btn-sub" type="button">盤面を見る</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pass Confirm Modal (shown when voluntarily taking 2nd/losing pass) -->
+  <div id="passConfirmModal" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="passConfirmTitle">
+    <div class="modal-card">
+      <h2 id="passConfirmTitle" class="modal-title">2回目のパスです</h2>
+      <p id="passConfirmText" class="modal-text">ここでパスすると負けになります。本当にパスしますか？</p>
+      <div class="modal-actions">
+        <button id="passCancelBtn" class="act-btn act-secondary" type="button">やめる</button>
+        <button id="passConfirmOkBtn" class="act-btn act-danger" type="button">パスする（負け）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Confirm Modal -->
+  <div id="resetConfirmModal" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="resetConfirmTitle">
+    <div class="modal-card">
+      <h2 id="resetConfirmTitle" class="modal-title">最初からやり直しますか？</h2>
+      <p class="modal-text">いまの対局をリセットして、初期配置に戻します。</p>
+      <div class="modal-actions">
+        <button id="resetCancelBtn" class="act-btn act-secondary" type="button">やめる</button>
+        <button id="resetConfirmOkBtn" class="act-btn act-danger" type="button">リセットする</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card settings-card">
+      <div class="modal-header">
+        <h2 id="settingsTitle" class="modal-title">設定</h2>
+        <button id="closeSettingsBtn" class="icon-close-btn" type="button" aria-label="閉じる">×</button>
+      </div>
+
+      <div class="setting-block">
+        <span class="setting-label">先攻のプレイヤー</span>
+        <div class="segmented" role="radiogroup" aria-label="先攻のプレイヤー">
+          <button id="firstStarBtn" class="seg-btn seg-star" type="button" role="radio" aria-checked="true">★ ほしが先攻</button>
+          <button id="firstHeartBtn" class="seg-btn seg-heart" type="button" role="radio" aria-checked="false">♥ ハートが先攻</button>
+        </div>
+        <div id="applyFirstNowWrap" class="apply-now-wrap" hidden>
+          <span class="setting-hint">次の対局から適用されます</span>
+          <button id="applyFirstNowBtn" class="text-link-btn" type="button">すぐこの設定で始める</button>
+        </div>
+      </div>
+
+      <div class="setting-block setting-row">
+        <span class="setting-label">効果音</span>
+        <button id="soundToggleBtn" class="toggle-btn" type="button" aria-pressed="true">ON</button>
+      </div>
+
+      <div class="setting-block rules-box">
+        <span class="setting-label">ルール</span>
+        <ul class="rules-list">
+          <li>自分のコマを線に沿って隣の交点へ1つ動かします。</li>
+          <li>飛び越しや斜め移動はできません。</li>
+          <li>相手のスタート列に3つ全部揃えたら勝ちです。</li>
+          <li>どちらかが通算<strong>2回パス</strong>すると負け（相手の勝ち）です。</li>
+        </ul>
+      </div>
+
+      <div class="setting-block update-block">
+        <button id="updateBtn" class="act-btn act-secondary update-btn" type="button">更新確認</button>
+        <p id="updateStatus" class="update-status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=1"></script>
+</body>
+</html>
