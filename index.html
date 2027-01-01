@@ -8,59 +8,393 @@
   <meta name="theme-color" content="#141414">
   <title>My PWA Apps</title>
   <style>
-    :root { --bg:#141414; --card:#202020; --border:#303030; --text:#f3f3f3; --sub:#9e9e9e; --accent:#e0a96d; }
+    :root { --bg:#141414; --card:#202020; --border:#303030; --text:#f3f3f3; --sub:#9e9e9e; --accent:#e0a96d; --danger:#d95b5b; --ok:#3eb489; }
     * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+    [hidden] { display:none !important; }
     html,body { min-height:100dvh; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif; }
-    .wrap { max-width:960px; margin:0 auto; padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px)); }
-    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+    .wrap { max-width:960px; margin:0 auto; padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(36px + env(safe-area-inset-bottom,0px)); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px; }
+    .head-left { display:flex; align-items:baseline; gap:10px; min-width:0; }
     h1 { font-size:22px; font-weight:700; letter-spacing:.02em; }
-    .count { font-size:12px; color:var(--sub); }
-    .search { width:100%; height:44px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); padding:0 14px; font-size:15px; margin-bottom:18px; outline:none; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
-    .card { display:flex; align-items:center; gap:12px; padding:14px; border-radius:14px; background:var(--card); border:1px solid var(--border); color:inherit; text-decoration:none; }
-    .card:active { opacity:.8; }
+    .count { font-size:12px; color:var(--sub); white-space:nowrap; }
+    .head-actions { display:flex; align-items:center; gap:8px; flex:none; }
+    .btn { height:36px; padding:0 13px; border-radius:9px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; }
+    .btn:active { opacity:.78; }
+    .btn.primary { background:var(--accent); color:#1a140e; border-color:transparent; font-weight:700; }
+    .btn.danger { background:var(--danger); color:#fff; border-color:transparent; font-weight:700; }
+    .btn.active { border-color:var(--accent); color:var(--accent); }
+    .manage-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:12px; background:#241e18; border:1px solid #59432a; margin-bottom:14px; font-size:12px; color:#f0d8bd; flex-wrap:wrap; }
+    .manage-bar-btns { display:flex; gap:8px; }
+    .search { width:100%; height:44px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); padding:0 14px; font-size:15px; margin-bottom:16px; outline:none; }
+    .search:focus { border-color:var(--accent); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
+    .card-wrap { position:relative; display:flex; align-items:center; border-radius:14px; background:var(--card); border:1px solid var(--border); overflow:hidden; }
+    .card-wrap.pending { opacity:.52; }
+    .card { flex:1; min-width:0; display:flex; align-items:center; gap:12px; padding:14px; color:inherit; text-decoration:none; }
+    .card:active { opacity:.78; }
+    .card-wrap.pending .card { pointer-events:none; }
     .icon { width:48px; height:48px; border-radius:12px; background:#2c2c2c; color:var(--accent); display:grid; place-items:center; font-size:20px; font-weight:700; overflow:hidden; flex:none; }
     .icon img { width:100%; height:100%; object-fit:cover; }
     .info { min-width:0; flex:1; }
     .name { font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .desc { font-size:12px; color:var(--sub); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .date { font-size:11px; color:#777; margin-top:5px; }
+    .pending-tag { display:inline-block; margin-top:5px; font-size:11px; font-weight:700; color:#f0be6e; background:rgba(216,155,66,.18); padding:2px 7px; border-radius:999px; }
+    .del-btn { flex:none; align-self:stretch; width:56px; border:0; border-left:1px solid var(--border); background:#2b1b1b; color:#ff8c8c; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }
+    .del-btn:active { background:#3d2222; }
+    .del-btn:disabled { opacity:.4; cursor:default; }
     .empty { color:var(--sub); font-size:14px; padding:48px 0; text-align:center; }
+    .overlay { position:fixed; inset:0; background:rgba(0,0,0,.68); display:flex; align-items:center; justify-content:center; padding:16px; z-index:50; }
+    .modal { width:100%; max-width:420px; background:#1d1d1f; border:1px solid #35353a; border-radius:16px; padding:18px; display:flex; flex-direction:column; gap:12px; }
+    .modal h2 { font-size:16px; font-weight:700; }
+    .modal p { font-size:13px; color:var(--sub); line-height:1.5; }
+    .field { display:flex; flex-direction:column; gap:6px; }
+    .field label { font-size:12px; color:var(--sub); font-weight:600; }
+    .field input { width:100%; height:42px; border-radius:10px; border:1px solid var(--border); background:#141416; color:var(--text); padding:0 12px; font-size:14px; outline:none; font-family:inherit; }
+    .field input:focus { border-color:var(--accent); }
+    .status-msg { font-size:12px; line-height:1.45; min-height:18px; }
+    .status-msg.ok { color:#6ce0b4; }
+    .status-msg.err { color:#ff8c8c; }
+    .modal-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:4px; }
+    .modal-actions .spacer { flex:1; }
+    .toast { position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%) translateY(14px); background:rgba(40,40,44,.96); border:1px solid #4c4c54; color:var(--text); font-size:13px; font-weight:600; padding:10px 16px; border-radius:999px; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; max-width:calc(100vw - 32px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; z-index:60; }
+    .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <h1>My PWA Apps</h1>
-      <span class="count" id="count"></span>
+      <div class="head-left">
+        <h1>My PWA Apps</h1>
+        <span class="count" id="count"></span>
+      </div>
+      <div class="head-actions">
+        <button class="btn" id="manageBtn" type="button">管理</button>
+      </div>
     </header>
+    <div class="manage-bar" id="manageBar" hidden>
+      <span>削除したいアプリの「削除」を押してください（GitHub反映に1〜2分）</span>
+      <div class="manage-bar-btns">
+        <button class="btn" id="openSettingsBtn" type="button">接続設定</button>
+        <button class="btn" id="doneManageBtn" type="button">完了</button>
+      </div>
+    </div>
     <input class="search" id="q" type="search" placeholder="アプリを検索...">
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" hidden>まだアプリが登録されていません。</div>
   </div>
+
+  <div class="overlay" id="settingsModal" hidden>
+    <div class="modal">
+      <h2>管理接続の設定（この端末に保存）</h2>
+      <p>GitHubは公開リポジトリのため、URLと暗証番号はコードに埋め込まずこの端末だけに保存します。</p>
+      <div class="field">
+        <label for="gasUrlInput">GAS ウェブアプリURL（/exec で終わるURL）</label>
+        <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="pinInput">暗証番号（Code.gs の ADMIN_PIN）</label>
+        <input id="pinInput" type="password" placeholder="暗証番号" autocomplete="off">
+      </div>
+      <div class="status-msg" id="settingsStatus"></div>
+      <div class="modal-actions">
+        <button class="btn" id="clearSettingsBtn" type="button">保存を消す</button>
+        <span class="spacer"></span>
+        <button class="btn" id="testSettingsBtn" type="button">接続テスト</button>
+        <button class="btn" id="cancelSettingsBtn" type="button">閉じる</button>
+        <button class="btn primary" id="saveSettingsBtn" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="confirmModal" hidden>
+    <div class="modal">
+      <h2>アプリを削除</h2>
+      <p id="confirmText"></p>
+      <p>iPadのホーム画面アイコンは手動で削除してください。</p>
+      <div class="status-msg" id="deleteStatus"></div>
+      <div class="modal-actions">
+        <button class="btn" id="cancelDeleteBtn" type="button">キャンセル</button>
+        <button class="btn danger" id="execDeleteBtn" type="button">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   <script>
+    const KEY_URL = 'pwa-hub:admin-url';
+    const KEY_PIN = 'pwa-hub:admin-pin';
+    const KEY_PENDING = 'pwa-hub:pending-deletes';
+    const PENDING_TTL_MS = 5 * 60 * 1000;
+
+    const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
     let all = [];
-    const render = () => {
-      const kw = document.getElementById('q').value.trim().toLowerCase();
+    let manageMode = false;
+    let pendingTarget = null;
+    let toastTimer = null;
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function getAdminConfig() {
+      try {
+        return {
+          url: (localStorage.getItem(KEY_URL) || '').trim(),
+          pin: (localStorage.getItem(KEY_PIN) || '').trim(),
+        };
+      } catch (_) {
+        return { url: '', pin: '' };
+      }
+    }
+
+    function getPendingMap() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(KEY_PENDING) || '{}');
+        const now = Date.now();
+        const next = {};
+        for (const k of Object.keys(raw || {})) {
+          if (now - Number(raw[k]) < PENDING_TTL_MS) next[k] = Number(raw[k]);
+        }
+        localStorage.setItem(KEY_PENDING, JSON.stringify(next));
+        return next;
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function markPending(slug) {
+      const map = getPendingMap();
+      map[slug] = Date.now();
+      try { localStorage.setItem(KEY_PENDING, JSON.stringify(map)); } catch (_) {}
+    }
+
+    function cleanupPending(apps) {
+      const slugSet = new Set(apps.map((a) => a.slug));
+      const map = getPendingMap();
+      let changed = false;
+      for (const slug of Object.keys(map)) {
+        if (!slugSet.has(slug)) {
+          delete map[slug];
+          changed = true;
+        }
+      }
+      if (changed) {
+        try { localStorage.setItem(KEY_PENDING, JSON.stringify(map)); } catch (_) {}
+      }
+    }
+
+    function validateGasUrl(url) {
+      return /^https:\/\/script\.google\.com\/macros\/s\/[^\s/]+\/exec$/.test(url);
+    }
+
+    async function postToGas(url, payload) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        redirect: 'follow',
+      });
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (_) {
+        throw new Error('GASからJSONが返りません（新バージョンで再デプロイ済みか確認）');
+      }
+      if (!data.ok) {
+        throw new Error(data.error || '処理に失敗しました');
+      }
+      return data;
+    }
+
+    function openSettings(msg) {
+      const cfg = getAdminConfig();
+      $('gasUrlInput').value = cfg.url;
+      $('pinInput').value = cfg.pin;
+      $('settingsStatus').textContent = msg || '';
+      $('settingsStatus').className = 'status-msg';
+      $('settingsModal').hidden = false;
+    }
+
+    function setManageMode(on) {
+      if (on) {
+        const cfg = getAdminConfig();
+        if (!cfg.url || !cfg.pin) {
+          openSettings('初回だけ GAS の /exec URL と暗証番号を入力してください。');
+          return;
+        }
+      }
+      manageMode = on;
+      $('manageBar').hidden = !on;
+      $('manageBtn').classList.toggle('active', on);
+      $('manageBtn').textContent = on ? '完了' : '管理';
+      render();
+    }
+
+    function render() {
+      const kw = $('q').value.trim().toLowerCase();
+      const pending = getPendingMap();
       const list = kw ? all.filter((a) => (a.name + ' ' + a.slug + ' ' + a.description).toLowerCase().includes(kw)) : all;
-      document.getElementById('count').textContent = list.length + ' apps';
-      document.getElementById('empty').hidden = list.length > 0;
-      document.getElementById('grid').innerHTML = list.map((a) => {
+      $('count').textContent = list.length + ' apps';
+      $('empty').hidden = list.length > 0;
+      $('grid').innerHTML = list.map((a) => {
+        const isPending = Boolean(pending[a.slug]);
         const initial = esc((a.name || a.slug || '?').slice(0, 1).toUpperCase());
         const img = a.icon ? '<img src="./' + esc(a.icon) + '" alt="" onerror="this.remove()">' : '';
-        return '<a class="card" href="./' + encodeURIComponent(a.slug) + '/">'
+        const meta = isPending
+          ? '<div class="pending-tag">削除反映待ち…</div>'
+          : '<div class="date">' + esc(a.updatedAt || '') + '</div>';
+        const delBtn = manageMode
+          ? '<button class="del-btn" type="button" data-slug="' + esc(a.slug) + '" data-name="' + esc(a.name || a.slug) + '"' + (isPending ? ' disabled' : '') + '>削除</button>'
+          : '';
+        return '<div class="card-wrap' + (isPending ? ' pending' : '') + '">'
+          + '<a class="card" href="./' + encodeURIComponent(a.slug) + '/">'
           + '<div class="icon">' + img + initial + '</div>'
           + '<div class="info">'
           + '<div class="name">' + esc(a.name || a.slug) + '</div>'
           + (a.description ? '<div class="desc">' + esc(a.description) + '</div>' : '')
-          + '<div class="date">' + esc(a.updatedAt || '') + '</div>'
-          + '</div></a>';
+          + meta
+          + '</div></a>'
+          + delBtn
+          + '</div>';
       }).join('');
-    };
-    document.getElementById('q').addEventListener('input', render);
+    }
+
+    $('grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('.del-btn');
+      if (!btn || btn.disabled) return;
+      pendingTarget = { slug: btn.dataset.slug, name: btn.dataset.name };
+      $('confirmText').textContent = '「' + pendingTarget.name + '」（/' + pendingTarget.slug + '/）をポータルとGitHubから削除しますか？';
+      $('deleteStatus').textContent = '';
+      $('deleteStatus').className = 'status-msg';
+      $('execDeleteBtn').disabled = false;
+      $('cancelDeleteBtn').disabled = false;
+      $('execDeleteBtn').textContent = '削除する';
+      $('confirmModal').hidden = false;
+    });
+
+    $('manageBtn').addEventListener('click', () => setManageMode(!manageMode));
+    $('doneManageBtn').addEventListener('click', () => setManageMode(false));
+    $('openSettingsBtn').addEventListener('click', () => openSettings(''));
+    $('cancelSettingsBtn').addEventListener('click', () => { $('settingsModal').hidden = true; });
+
+    $('clearSettingsBtn').addEventListener('click', () => {
+      try {
+        localStorage.removeItem(KEY_URL);
+        localStorage.removeItem(KEY_PIN);
+      } catch (_) {}
+      $('gasUrlInput').value = '';
+      $('pinInput').value = '';
+      $('settingsStatus').textContent = 'この端末の保存情報を消去しました。';
+      $('settingsStatus').className = 'status-msg';
+      manageMode = false;
+      $('manageBar').hidden = true;
+      $('manageBtn').classList.remove('active');
+      $('manageBtn').textContent = '管理';
+      render();
+    });
+
+    $('testSettingsBtn').addEventListener('click', async () => {
+      const url = $('gasUrlInput').value.trim();
+      const pin = $('pinInput').value.trim();
+      if (!validateGasUrl(url)) {
+        $('settingsStatus').textContent = 'URLは https://script.google.com/macros/s/.../exec 形式で入力してください。';
+        $('settingsStatus').className = 'status-msg err';
+        return;
+      }
+      if (!pin) {
+        $('settingsStatus').textContent = '暗証番号を入力してください。';
+        $('settingsStatus').className = 'status-msg err';
+        return;
+      }
+      $('settingsStatus').textContent = '接続テスト中...';
+      $('settingsStatus').className = 'status-msg';
+      try {
+        const res = await postToGas(url, { action: 'ping_pwa', pin });
+        $('settingsStatus').textContent = res.message || '接続OK';
+        $('settingsStatus').className = 'status-msg ok';
+      } catch (err) {
+        $('settingsStatus').textContent = err.message;
+        $('settingsStatus').className = 'status-msg err';
+      }
+    });
+
+    $('saveSettingsBtn').addEventListener('click', () => {
+      const url = $('gasUrlInput').value.trim();
+      const pin = $('pinInput').value.trim();
+      if (!validateGasUrl(url)) {
+        $('settingsStatus').textContent = 'URLは https://script.google.com/macros/s/.../exec 形式で入力してください。';
+        $('settingsStatus').className = 'status-msg err';
+        return;
+      }
+      if (!pin) {
+        $('settingsStatus').textContent = '暗証番号を入力してください。';
+        $('settingsStatus').className = 'status-msg err';
+        return;
+      }
+      try {
+        localStorage.setItem(KEY_URL, url);
+        localStorage.setItem(KEY_PIN, pin);
+      } catch (_) {
+        $('settingsStatus').textContent = '端末への保存に失敗しました。';
+        $('settingsStatus').className = 'status-msg err';
+        return;
+      }
+      $('settingsModal').hidden = true;
+      showToast('管理接続を保存しました');
+      setManageMode(true);
+    });
+
+    $('cancelDeleteBtn').addEventListener('click', () => {
+      $('confirmModal').hidden = true;
+      pendingTarget = null;
+    });
+
+    $('execDeleteBtn').addEventListener('click', async () => {
+      if (!pendingTarget) return;
+      const cfg = getAdminConfig();
+      if (!cfg.url || !cfg.pin) {
+        $('confirmModal').hidden = true;
+        openSettings('接続設定が見つかりません。入力してください。');
+        return;
+      }
+      $('execDeleteBtn').disabled = true;
+      $('cancelDeleteBtn').disabled = true;
+      $('execDeleteBtn').textContent = '削除中...';
+      $('deleteStatus').textContent = 'GitHubへ削除リクエスト送信中...';
+      $('deleteStatus').className = 'status-msg';
+      try {
+        const res = await postToGas(cfg.url, {
+          action: 'delete_pwa',
+          slug: pendingTarget.slug,
+          pin: cfg.pin,
+        });
+        markPending(pendingTarget.slug);
+        $('confirmModal').hidden = true;
+        pendingTarget = null;
+        render();
+        showToast(res.message || '削除を受け付けました（1〜2分で反映）');
+      } catch (err) {
+        $('deleteStatus').textContent = err.message;
+        $('deleteStatus').className = 'status-msg err';
+        $('execDeleteBtn').disabled = false;
+        $('cancelDeleteBtn').disabled = false;
+        $('execDeleteBtn').textContent = '削除する';
+      }
+    });
+
+    $('q').addEventListener('input', render);
     fetch('./apps.json?t=' + Date.now()).then((r) => r.ok ? r.json() : []).then((data) => {
       all = Array.isArray(data) ? data : [];
+      cleanupPending(all);
       render();
     }).catch(() => render());
   </script>
