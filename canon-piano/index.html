@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="カノン">
+  <meta name="theme-color" content="#141414">
+  <title>カノン ピアノ練習</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="nav-btn" href="../" aria-label="一覧へ">一覧へ</a>
+        <div class="title-group">
+          <h1 class="app-title">カノン</h1>
+          <button id="levelBadgeBtn" class="level-badge" type="button" title="難易度を変更">初級</button>
+          <span id="keyBadge" class="key-badge">D長調</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button id="settingsBtn" class="nav-btn nav-btn-accent" type="button" aria-haspopup="dialog" aria-controls="settingsModal">設定</button>
+      </div>
+    </header>
+
+    <section class="status-bar" aria-label="演奏コントロールと進行状況">
+      <div class="controls">
+        <button id="demoBtn" class="ctrl-btn ctrl-primary" type="button">お手本</button>
+        <button id="resetBtn" class="ctrl-btn" type="button">最初から</button>
+      </div>
+
+      <div class="info-strip">
+        <span id="sectionLabel" class="section-pill">第1主題</span>
+        <span id="chordBadge" class="chord-pill">D</span>
+        <div id="nextHint" class="next-hint" aria-live="polite"></div>
+      </div>
+
+      <div class="progress-wrap">
+        <span id="progressText" class="progress-text">1 / 33</span>
+        <div class="hand-legend" id="handLegend" hidden>
+          <span class="legend-item"><i class="dot dot-rh"></i>右</span>
+          <span class="legend-item"><i class="dot dot-lh"></i>左</span>
+        </div>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+    </section>
+
+    <div id="rotateHint" class="rotate-hint" hidden>鍵盤が細かいときは横向きにすると弾きやすくなります</div>
+
+    <main class="play-area">
+      <div id="laneWrap" class="lane-wrap">
+        <canvas id="noteCanvas" aria-label="ノーツガイド"></canvas>
+        <div class="hit-line" aria-hidden="true"></div>
+      </div>
+
+      <div class="keyboard-wrap">
+        <div id="piano" class="piano" role="application" aria-label="ピアノ鍵盤">
+          <div id="whiteKeys" class="white-keys"></div>
+          <div id="blackKeys" class="black-keys"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 設定モーダル -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="settingsTitle">設定</h2>
+        <button id="closeSettingsBtn" class="close-btn" type="button" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-row">
+          <div class="setting-label">難易度</div>
+          <div class="segmented" data-setting="level">
+            <button type="button" data-value="beginner">初級</button>
+            <button type="button" data-value="intermediate">中級</button>
+            <button type="button" data-value="advanced">上級</button>
+          </div>
+          <p id="levelDesc" class="setting-desc"></p>
+        </div>
+
+        <div class="setting-row setting-inline">
+          <div>
+            <div class="setting-label">次の鍵盤の色を変える</div>
+            <p class="setting-desc">次に押す鍵盤をハイライト表示</p>
+          </div>
+          <label class="switch">
+            <input id="optGuideEnabled" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row" id="guideColorRow">
+          <div class="setting-label">ハイライトの色</div>
+          <div class="swatch-group" id="guideColorGroup">
+            <button type="button" class="swatch" data-color="amber" aria-label="ゴールド"><span>ゴールド</span></button>
+            <button type="button" class="swatch" data-color="cyan" aria-label="シアン"><span>シアン</span></button>
+            <button type="button" class="swatch" data-color="emerald" aria-label="グリーン"><span>グリーン</span></button>
+            <button type="button" class="swatch" data-color="rose" aria-label="ピンク"><span>ピンク</span></button>
+          </div>
+        </div>
+
+        <div class="setting-row setting-inline" id="splitHandRow">
+          <div>
+            <div class="setting-label">右手・左手で色分け</div>
+            <p class="setting-desc">中級・上級で押す手を区別</p>
+          </div>
+          <label class="switch">
+            <input id="optSplitHand" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row setting-inline">
+          <div>
+            <div class="setting-label">落ちるノーツ表示</div>
+            <p class="setting-desc">鍵盤上の先読みバーを表示</p>
+          </div>
+          <label class="switch">
+            <input id="optShowLane" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row setting-inline">
+          <div>
+            <div class="setting-label">正解待ちモード</div>
+            <p class="setting-desc">正しい鍵盤を押すと次へ進む</p>
+          </div>
+          <label class="switch">
+            <input id="optWaitMode" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">調（キー）</div>
+          <div class="segmented" data-setting="key">
+            <button type="button" data-value="D">D長調（原曲）</button>
+            <button type="button" data-value="C">C長調（白鍵のみ）</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">音名ラベル</div>
+          <div class="segmented" data-setting="labelMode">
+            <button type="button" data-value="doremi">ドレミ</button>
+            <button type="button" data-value="cde">CDE</button>
+            <button type="button" data-value="none">なし</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label-row">
+            <span class="setting-label">テンポ（お手本再生）</span>
+            <span class="tempo-val"><strong id="tempoValue">60</strong> BPM</span>
+          </div>
+          <div class="range-row">
+            <input id="optTempo" type="range" min="40" max="120" step="2" value="60">
+            <button id="tempoDefaultBtn" class="mini-btn" type="button">推奨</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">音色</div>
+          <div class="segmented" data-setting="tone">
+            <button type="button" data-value="piano">グランド風</button>
+            <button type="button" data-value="epiano">エレピ</button>
+            <button type="button" data-value="musicbox">オルゴール</button>
+          </div>
+        </div>
+
+        <div class="setting-footer">
+          <div class="footer-btns">
+            <button id="updateBtn" class="ctrl-btn" type="button">更新確認</button>
+            <button id="resetSettingsBtn" class="ctrl-btn" type="button">設定初期化</button>
+          </div>
+          <p id="swStatus" class="sw-status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 完了モーダル -->
+  <div id="completeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="completeTitle" hidden>
+    <div class="modal modal-compact">
+      <div class="modal-header">
+        <h2 id="completeTitle">演奏クリア</h2>
+        <button id="closeCompleteBtn" class="close-btn" type="button" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body">
+        <p id="completeSub" class="complete-sub">カノン（初級・D長調）</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">正答率</span>
+            <strong id="statAccuracy" class="stat-value">100%</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">ミス</span>
+            <strong id="statMistakes" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">タイム</span>
+            <strong id="statTime" class="stat-value">0:00</strong>
+          </div>
+        </div>
+        <div class="complete-actions">
+          <button id="replayBtn" class="ctrl-btn ctrl-primary" type="button">もう一度</button>
+          <button id="nextLevelBtn" class="ctrl-btn" type="button">次の難易度へ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=1"></script>
+</body>
+</html>
