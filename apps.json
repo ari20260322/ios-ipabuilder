@@ -1,5 +1,12 @@
 [
   {
+    "slug": "darts-battle",
+    "name": "ダーツバトル",
+    "description": "上下・左右をタイミングで止めて狙う2人対戦ダーツゲーム（3ターン勝負 / 501 / 301 / クリケット）",
+    "icon": "darts-battle/icons/icon-192.png",
+    "updatedAt": "2027-01-02 16:29"
+  },
+  {
     "slug": "shichinarabe",
     "name": "7並べ",
     "description": "1台を回して遊べる最大4人対応の7並べ（パス基準値設定・ドラッグ＆選択対応）",
