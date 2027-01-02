@@ -1,12 +1,12 @@
 const CACHE_PREFIX = 'star-heart-game-';
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './style.css?v=1',
-  './app.js?v=1',
+  './style.css?v=2',
+  './app.js?v=2',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

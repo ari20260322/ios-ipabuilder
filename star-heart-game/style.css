@@ -439,6 +439,23 @@ button:focus-visible, a:focus-visible {
   animation: pulseTarget 1.15s ease-in-out infinite;
 }
 
+.node-target.blocked-prev::before {
+  content: "×";
+  position: absolute;
+  font-size: clamp(1rem, 3.6cqw, 1.5rem);
+  font-weight: 900;
+  color: rgba(248, 113, 113, 0.85);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.node-target.blocked-prev::after {
+  width: 54%;
+  height: 54%;
+  border: 2.5px dashed rgba(248, 113, 113, 0.62);
+  background: rgba(239, 68, 68, 0.12);
+}
+
 .node-target.drop-hover::after {
   transform: scale(1.22);
 }
@@ -809,6 +826,13 @@ button:focus-visible, a:focus-visible {
 .update-btn {
   width: 100%;
   min-height: 42px;
+}
+
+.version-label {
+  font-size: 0.76rem;
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .update-status {

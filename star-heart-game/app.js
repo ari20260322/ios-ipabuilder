@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const APP_VERSION = '1.1.0';
+  const CACHE_VERSION = 'v2';
   const STORAGE_KEY = 'star-heart-game:state';
   const BOARD_W = 800;
   const BOARD_H = 500;
@@ -80,12 +82,12 @@
 
   function initialPieces() {
     return [
-      { id: 's0', owner: 'star', node: 'c0r0' },
-      { id: 's1', owner: 'star', node: 'c0r1' },
-      { id: 's2', owner: 'star', node: 'c0r2' },
-      { id: 'h0', owner: 'heart', node: 'c3r0' },
-      { id: 'h1', owner: 'heart', node: 'c3r1' },
-      { id: 'h2', owner: 'heart', node: 'c3r2' },
+      { id: 's0', owner: 'star', node: 'c0r0', prevNode: null },
+      { id: 's1', owner: 'star', node: 'c0r1', prevNode: null },
+      { id: 's2', owner: 'star', node: 'c0r2', prevNode: null },
+      { id: 'h0', owner: 'heart', node: 'c3r0', prevNode: null },
+      { id: 'h1', owner: 'heart', node: 'c3r1', prevNode: null },
+      { id: 'h2', owner: 'heart', node: 'c3r2', prevNode: null },
     ];
   }
 
@@ -108,6 +110,7 @@
     let hc = 0;
     for (const p of arr) {
       if (!p || typeof p.id !== 'string' || !NODES[p.node]) return false;
+      if (p.prevNode !== undefined && p.prevNode !== null && !NODES[p.prevNode]) return false;
       if (p.owner !== 'star' && p.owner !== 'heart') return false;
       if (seenIds.has(p.id) || seenNodes.has(p.node)) return false;
       seenIds.add(p.id);
@@ -135,7 +138,12 @@
 
   if (saved && saved.game && isValidPieces(saved.game.pieces)) {
     const g = saved.game;
-    state.pieces = g.pieces.map((p) => ({ id: p.id, owner: p.owner, node: p.node }));
+    state.pieces = g.pieces.map((p) => ({
+      id: p.id,
+      owner: p.owner,
+      node: p.node,
+      prevNode: (typeof p.prevNode === 'string' && NODES[p.prevNode]) ? p.prevNode : null,
+    }));
     state.turn = (g.turn === 'star' || g.turn === 'heart') ? g.turn : state.firstPlayer;
     state.passes = {
       star: Math.min(MAX_PASSES, Math.max(0, Number(g.passes?.star) || 0)),
@@ -233,12 +241,20 @@
   function legalMovesForPiece(piece) {
     if (!piece) return [];
     const occ = occupiedSet();
-    return ADJ[piece.node].filter((nId) => !occ.has(nId));
+    return ADJ[piece.node].filter((nId) => !occ.has(nId) && nId !== piece.prevNode);
+  }
+
+  function blockedPrevNodeForPiece(piece) {
+    if (!piece || !piece.prevNode) return null;
+    const occ = occupiedSet();
+    return (ADJ[piece.node].includes(piece.prevNode) && !occ.has(piece.prevNode)) ? piece.prevNode : null;
   }
 
   function hasAnyLegalMove(player) {
     const occ = occupiedSet();
-    return state.pieces.some((p) => p.owner === player && ADJ[p.node].some((nId) => !occ.has(nId)));
+    return state.pieces.some(
+      (p) => p.owner === player && ADJ[p.node].some((nId) => !occ.has(nId) && nId !== p.prevNode)
+    );
   }
 
   function checkGoalWin(player) {
@@ -300,6 +316,7 @@
     applyFirstNowBtn: document.getElementById('applyFirstNowBtn'),
     soundToggleBtn: document.getElementById('soundToggleBtn'),
     updateBtn: document.getElementById('updateBtn'),
+    appVersionText: document.getElementById('appVersionText'),
     updateStatus: document.getElementById('updateStatus'),
   };
 
@@ -481,6 +498,11 @@
         if (dropNode) {
           executeMove(d.pieceId, dropNode);
         } else {
+          const piece = state.pieces.find((p) => p.id === d.pieceId);
+          const blockedPrev = blockedPrevNodeForPiece(piece);
+          if (blockedPrev && findClosestValidNode(e.clientX, e.clientY, [blockedPrev])) {
+            showToast('1つ前の場所には移動できません');
+          }
           render();
         }
       } else if (d.wasSelected) {
@@ -505,6 +527,8 @@
     const valid = legalMovesForPiece(piece);
     if (valid.includes(nodeId)) {
       executeMove(piece.id, nodeId);
+    } else if (nodeId === blockedPrevNodeForPiece(piece)) {
+      showToast('1つ前の場所には移動できません');
     } else {
       state.selectedId = null;
       render();
@@ -519,6 +543,7 @@
     if (!valid.includes(toNode)) return;
 
     state.history.push(snapshot());
+    piece.prevNode = piece.node;
     piece.node = toNode;
     state.moveCount++;
     state.selectedId = null;
@@ -670,7 +695,17 @@
         el.noticeBar.classList.add('notice-warn');
       }
     } else if (state.selectedId) {
-      el.noticeBar.textContent = '光っている交点をタップ（またはドラッグ）して移動';
+      const selP = state.pieces.find((p) => p.id === state.selectedId);
+      const selValid = selP ? legalMovesForPiece(selP) : [];
+      const selBlockedPrev = selP ? blockedPrevNodeForPiece(selP) : null;
+      if (selValid.length === 0 && selBlockedPrev) {
+        el.noticeBar.textContent = 'このコマは移動できません（×は1つ前の場所で不可）';
+        el.noticeBar.classList.add('notice-warn');
+      } else if (selBlockedPrev) {
+        el.noticeBar.textContent = '光っている交点へ移動（×は1つ前の場所で不可）';
+      } else {
+        el.noticeBar.textContent = '光っている交点をタップ（またはドラッグ）して移動';
+      }
     } else {
       el.noticeBar.textContent = `${PLAYER_LABEL[active]}の番です（線の上を1つ動かせます）`;
     }
@@ -699,11 +734,16 @@
     }
 
     // Targets highlight
+    const blockedPrevNode = (selPiece && !state.winner && selPiece.owner === active)
+      ? blockedPrevNodeForPiece(selPiece)
+      : null;
     NODE_IDS.forEach((id) => {
       const t = targetEls[id];
-      t.classList.remove('valid-star', 'valid-heart');
+      t.classList.remove('valid-star', 'valid-heart', 'blocked-prev');
       if (validNodes.includes(id)) {
         t.classList.add(active === 'star' ? 'valid-star' : 'valid-heart');
+      } else if (id === blockedPrevNode) {
+        t.classList.add('blocked-prev');
       }
     });
 
@@ -915,6 +955,9 @@
   });
 
   // ---------- Init ----------
+  if (el.appVersionText) {
+    el.appVersionText.textContent = `バージョン: v${APP_VERSION} (キャッシュ ${CACHE_VERSION})`;
+  }
   buildBoard();
   render();
 })();
