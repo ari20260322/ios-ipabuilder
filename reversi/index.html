@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="リバーシ">
+  <meta name="theme-color" content="#141414">
+  <title>リバーシ</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+  <main id="app" class="app" data-theme="classic" data-face="off">
+    <section id="blackCard" class="player-card hud-black" aria-label="黒のスコア">
+      <div class="player-inner">
+        <span class="badge-disc badge-black" aria-hidden="true"></span>
+        <div class="player-meta">
+          <span class="player-name">黒</span>
+          <span id="blackTurn" class="turn-tag">手番</span>
+        </div>
+        <span id="blackScore" class="player-score">2</span>
+      </div>
+    </section>
+
+    <section id="whiteCard" class="player-card hud-white" aria-label="白のスコア">
+      <div class="player-inner">
+        <span class="badge-disc badge-white" aria-hidden="true"></span>
+        <div class="player-meta">
+          <span class="player-name">白</span>
+          <span id="whiteTurn" class="turn-tag">手番</span>
+        </div>
+        <span id="whiteScore" class="player-score">2</span>
+      </div>
+    </section>
+
+    <section id="boardArea" class="board-area" aria-label="リバーシ盤面">
+      <div id="boardFrame" class="board-frame">
+        <div id="board" class="board" role="grid" aria-label="8かける8のリバーシ盤"></div>
+      </div>
+
+      <div id="passBanner" class="pass-banner" role="alert" hidden>
+        <span id="passBannerText">黒は置ける場所がありません</span>
+        <button id="passBannerBtn" type="button" class="pass-banner-btn">パスする</button>
+      </div>
+
+      <button id="showResultBtn" type="button" class="result-peek-btn" hidden>結果を表示</button>
+    </section>
+
+    <button id="undoBtn" type="button" class="ctrl-btn ctrl-undo" aria-label="1手戻す">
+      <span class="ctrl-icon" aria-hidden="true">↩</span>
+      <span class="ctrl-label">戻す</span>
+    </button>
+
+    <button id="passBtn" type="button" class="ctrl-btn ctrl-pass" aria-label="パス" disabled>
+      <span class="ctrl-icon" aria-hidden="true">⏭</span>
+      <span id="passBtnLabel" class="ctrl-label">パス</span>
+    </button>
+
+    <button id="resetBtn" type="button" class="ctrl-btn ctrl-reset" aria-label="最初からやり直す">
+      <span class="ctrl-icon" aria-hidden="true">↻</span>
+      <span class="ctrl-label">リセット</span>
+    </button>
+
+    <button id="settingsBtn" type="button" class="ctrl-btn ctrl-settings" aria-label="設定">
+      <span class="ctrl-icon" aria-hidden="true">⚙</span>
+      <span class="ctrl-label">設定</span>
+    </button>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- 勝敗オーバーレイ -->
+  <div id="resultModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="resultTitle" hidden>
+    <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+    <div class="modal-card result-card">
+      <div id="resultWinnerDisc" class="result-winner-disc" aria-hidden="true"></div>
+      <h2 id="resultTitle" class="result-title">黒の勝ち！</h2>
+      <p id="resultReason" class="result-reason">64マスすべて埋まりました</p>
+      <div class="result-score-row">
+        <div class="result-side">
+          <span class="badge-disc badge-black" aria-hidden="true"></span>
+          <span>黒</span>
+          <strong id="resultBlack">32</strong>
+        </div>
+        <span class="result-dash">−</span>
+        <div class="result-side">
+          <strong id="resultWhite">32</strong>
+          <span>白</span>
+          <span class="badge-disc badge-white" aria-hidden="true"></span>
+        </div>
+      </div>
+      <div class="modal-actions-stack">
+        <button id="rematchBtn" type="button" class="primary-btn">もう1回あそぶ</button>
+        <div class="modal-actions-row">
+          <button id="resultUndoBtn" type="button" class="secondary-btn">1手戻す</button>
+          <button id="peekBoardBtn" type="button" class="secondary-btn">盤面を見る</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- リセット確認ダイアログ -->
+  <div id="confirmResetModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmResetTitle" hidden>
+    <div class="modal-card confirm-card">
+      <h2 id="confirmResetTitle" class="modal-title">対局をリセット</h2>
+      <p class="confirm-text">今の盤面を消して、最初からやり直しますか？</p>
+      <div class="modal-actions-row">
+        <button id="cancelResetBtn" type="button" class="secondary-btn">やめる</button>
+        <button id="confirmResetBtn" type="button" class="danger-btn">やり直す</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定モーダル -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="modal-card settings-card">
+      <div class="modal-header">
+        <h2 id="settingsTitle" class="modal-title">設定</h2>
+        <button id="closeSettingsBtn" type="button" class="icon-close-btn" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <div class="setting-label">
+            <strong>先攻プレイヤー</strong>
+            <small>標準は黒が先攻です（変更は次回開始時から）</small>
+          </div>
+          <div class="segmented" role="group" aria-label="先攻プレイヤー">
+            <button type="button" data-first="1" class="seg-btn">黒</button>
+            <button type="button" data-first="2" class="seg-btn">白</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            <strong>置ける場所のガイド</strong>
+            <small>合法手に丸い目印を表示</small>
+          </div>
+          <button id="toggleGuide" type="button" class="switch-btn" role="switch" aria-checked="true">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            <strong>反転枚数を表示</strong>
+            <small>置けるマスに裏返る数を表示</small>
+          </div>
+          <button id="toggleFlipCount" type="button" class="switch-btn" role="switch" aria-checked="false">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            <strong>対面モード</strong>
+            <small>向き合って遊ぶ時に相手側表示を回転</small>
+          </div>
+          <button id="toggleFaceToFace" type="button" class="switch-btn" role="switch" aria-checked="false">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            <strong>盤面カラー</strong>
+            <small>見やすい配色を切り替え</small>
+          </div>
+          <div class="segmented" role="group" aria-label="盤面カラー">
+            <button type="button" data-theme="classic" class="seg-btn">グリーン</button>
+            <button type="button" data-theme="slate" class="seg-btn">ダーク</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            <strong>効果音</strong>
+            <small>石を置く・めくる音</small>
+          </div>
+          <button id="toggleSound" type="button" class="switch-btn" role="switch" aria-checked="true">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <details class="rules-box">
+          <summary>ルール確認</summary>
+          <ul>
+            <li>自分の石で相手の石を縦・横・斜めに挟むとひっくり返せます。</li>
+            <li>置ける場所がないときは「パス」して相手の手番になります。</li>
+            <li>盤面がすべて埋まるか、どちらも置けなくなると終了。石が多い方の勝ちです。</li>
+          </ul>
+        </details>
+
+        <div class="version-row">
+          <span id="versionText" class="version-text">バージョン: v1.0.0 (キャッシュ v1)</span>
+          <button id="updateBtn" type="button" class="mini-btn">更新確認</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=1"></script>
+</body>
+</html>
