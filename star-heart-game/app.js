@@ -1,8 +1,8 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.1.0';
-  const CACHE_VERSION = 'v2';
+  const APP_VERSION = '1.2.0';
+  const CACHE_VERSION = 'v3';
   const STORAGE_KEY = 'star-heart-game:state';
   const BOARD_W = 800;
   const BOARD_H = 500;
@@ -82,12 +82,12 @@
 
   function initialPieces() {
     return [
-      { id: 's0', owner: 'star', node: 'c0r0', prevNode: null },
-      { id: 's1', owner: 'star', node: 'c0r1', prevNode: null },
-      { id: 's2', owner: 'star', node: 'c0r2', prevNode: null },
-      { id: 'h0', owner: 'heart', node: 'c3r0', prevNode: null },
-      { id: 'h1', owner: 'heart', node: 'c3r1', prevNode: null },
-      { id: 'h2', owner: 'heart', node: 'c3r2', prevNode: null },
+      { id: 's0', owner: 'star', node: 'c0r0' },
+      { id: 's1', owner: 'star', node: 'c0r1' },
+      { id: 's2', owner: 'star', node: 'c0r2' },
+      { id: 'h0', owner: 'heart', node: 'c3r0' },
+      { id: 'h1', owner: 'heart', node: 'c3r1' },
+      { id: 'h2', owner: 'heart', node: 'c3r2' },
     ];
   }
 
@@ -110,7 +110,6 @@
     let hc = 0;
     for (const p of arr) {
       if (!p || typeof p.id !== 'string' || !NODES[p.node]) return false;
-      if (p.prevNode !== undefined && p.prevNode !== null && !NODES[p.prevNode]) return false;
       if (p.owner !== 'star' && p.owner !== 'heart') return false;
       if (seenIds.has(p.id) || seenNodes.has(p.node)) return false;
       seenIds.add(p.id);
@@ -130,20 +129,24 @@
     moveCount: 0,
     winner: null,
     winReason: '',
+    lastMoves: { star: null, heart: null },
     selectedId: null,
     history: [],
     winOverlayHidden: false,
   };
   state.turn = state.firstPlayer;
 
+  function sanitizeLastMove(lm, owner, pieces) {
+    if (!lm || typeof lm !== 'object') return null;
+    if (typeof lm.pieceId !== 'string' || typeof lm.fromNode !== 'string' || !NODES[lm.fromNode]) return null;
+    const p = pieces.find((x) => x.id === lm.pieceId && x.owner === owner);
+    if (!p || p.node === lm.fromNode || !ADJ[p.node].includes(lm.fromNode)) return null;
+    return { pieceId: lm.pieceId, fromNode: lm.fromNode };
+  }
+
   if (saved && saved.game && isValidPieces(saved.game.pieces)) {
     const g = saved.game;
-    state.pieces = g.pieces.map((p) => ({
-      id: p.id,
-      owner: p.owner,
-      node: p.node,
-      prevNode: (typeof p.prevNode === 'string' && NODES[p.prevNode]) ? p.prevNode : null,
-    }));
+    state.pieces = g.pieces.map((p) => ({ id: p.id, owner: p.owner, node: p.node }));
     state.turn = (g.turn === 'star' || g.turn === 'heart') ? g.turn : state.firstPlayer;
     state.passes = {
       star: Math.min(MAX_PASSES, Math.max(0, Number(g.passes?.star) || 0)),
@@ -152,6 +155,10 @@
     state.moveCount = Math.max(0, Number(g.moveCount) || 0);
     state.winner = (g.winner === 'star' || g.winner === 'heart') ? g.winner : null;
     state.winReason = typeof g.winReason === 'string' ? g.winReason : '';
+    state.lastMoves = {
+      star: sanitizeLastMove(g.lastMoves?.star, 'star', state.pieces),
+      heart: sanitizeLastMove(g.lastMoves?.heart, 'heart', state.pieces),
+    };
   }
 
   function saveState() {
@@ -166,6 +173,7 @@
           moveCount: state.moveCount,
           winner: state.winner,
           winReason: state.winReason,
+          lastMoves: state.lastMoves,
         },
       }));
     } catch (_) {}
@@ -231,6 +239,10 @@
       moveCount: state.moveCount,
       winner: state.winner,
       winReason: state.winReason,
+      lastMoves: {
+        star: state.lastMoves.star ? { ...state.lastMoves.star } : null,
+        heart: state.lastMoves.heart ? { ...state.lastMoves.heart } : null,
+      },
     };
   }
 
@@ -241,20 +253,21 @@
   function legalMovesForPiece(piece) {
     if (!piece) return [];
     const occ = occupiedSet();
-    return ADJ[piece.node].filter((nId) => !occ.has(nId) && nId !== piece.prevNode);
+    const lm = state.lastMoves[piece.owner];
+    const blockedNode = (lm && lm.pieceId === piece.id) ? lm.fromNode : null;
+    return ADJ[piece.node].filter((nId) => !occ.has(nId) && nId !== blockedNode);
   }
 
   function blockedPrevNodeForPiece(piece) {
-    if (!piece || !piece.prevNode) return null;
+    if (!piece) return null;
+    const lm = state.lastMoves[piece.owner];
+    if (!lm || lm.pieceId !== piece.id) return null;
     const occ = occupiedSet();
-    return (ADJ[piece.node].includes(piece.prevNode) && !occ.has(piece.prevNode)) ? piece.prevNode : null;
+    return (ADJ[piece.node].includes(lm.fromNode) && !occ.has(lm.fromNode)) ? lm.fromNode : null;
   }
 
   function hasAnyLegalMove(player) {
-    const occ = occupiedSet();
-    return state.pieces.some(
-      (p) => p.owner === player && ADJ[p.node].some((nId) => !occ.has(nId) && nId !== p.prevNode)
-    );
+    return state.pieces.some((p) => p.owner === player && legalMovesForPiece(p).length > 0);
   }
 
   function checkGoalWin(player) {
@@ -501,7 +514,7 @@
           const piece = state.pieces.find((p) => p.id === d.pieceId);
           const blockedPrev = blockedPrevNodeForPiece(piece);
           if (blockedPrev && findClosestValidNode(e.clientX, e.clientY, [blockedPrev])) {
-            showToast('1つ前の場所には移動できません');
+            showToast('直前に動かしたコマは元の場所に戻せません');
           }
           render();
         }
@@ -528,7 +541,7 @@
     if (valid.includes(nodeId)) {
       executeMove(piece.id, nodeId);
     } else if (nodeId === blockedPrevNodeForPiece(piece)) {
-      showToast('1つ前の場所には移動できません');
+      showToast('直前に動かしたコマは元の場所に戻せません');
     } else {
       state.selectedId = null;
       render();
@@ -543,8 +556,9 @@
     if (!valid.includes(toNode)) return;
 
     state.history.push(snapshot());
-    piece.prevNode = piece.node;
+    const fromNode = piece.node;
     piece.node = toNode;
+    state.lastMoves[piece.owner] = { pieceId: piece.id, fromNode };
     state.moveCount++;
     state.selectedId = null;
 
@@ -570,6 +584,7 @@
     const p = state.turn;
     state.history.push(snapshot());
     state.selectedId = null;
+    state.lastMoves[p] = null;
     state.passes[p] = Math.min(MAX_PASSES, state.passes[p] + 1);
 
     if (state.passes[p] >= MAX_PASSES) {
@@ -619,6 +634,12 @@
     state.moveCount = prev.moveCount;
     state.winner = prev.winner;
     state.winReason = prev.winReason;
+    state.lastMoves = prev.lastMoves
+      ? {
+          star: prev.lastMoves.star ? { ...prev.lastMoves.star } : null,
+          heart: prev.lastMoves.heart ? { ...prev.lastMoves.heart } : null,
+        }
+      : { star: null, heart: null };
     state.selectedId = null;
     state.winOverlayHidden = false;
     sfx.undo();
@@ -633,6 +654,7 @@
     state.moveCount = 0;
     state.winner = null;
     state.winReason = '';
+    state.lastMoves = { star: null, heart: null };
     state.selectedId = null;
     state.history = [];
     state.winOverlayHidden = false;
@@ -699,10 +721,10 @@
       const selValid = selP ? legalMovesForPiece(selP) : [];
       const selBlockedPrev = selP ? blockedPrevNodeForPiece(selP) : null;
       if (selValid.length === 0 && selBlockedPrev) {
-        el.noticeBar.textContent = 'このコマは移動できません（×は1つ前の場所で不可）';
+        el.noticeBar.textContent = 'このコマは戻せません（×は直前にいた場所）';
         el.noticeBar.classList.add('notice-warn');
       } else if (selBlockedPrev) {
-        el.noticeBar.textContent = '光っている交点へ移動（×は1つ前の場所で不可）';
+        el.noticeBar.textContent = '光っている交点へ移動（×は直前にいた場所で不可）';
       } else {
         el.noticeBar.textContent = '光っている交点をタップ（またはドラッグ）して移動';
       }
