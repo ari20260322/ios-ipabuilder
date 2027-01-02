@@ -1,5 +1,12 @@
 [
   {
+    "slug": "shichinarabe",
+    "name": "7並べ",
+    "description": "1台を回して遊べる最大4人対応の7並べ（パス基準値設定・ドラッグ＆選択対応）",
+    "icon": "shichinarabe/icons/icon-192.png",
+    "updatedAt": "2027-01-02 15:52"
+  },
+  {
     "slug": "reversi",
     "name": "リバーシ",
     "description": "画面いっぱいの盤面で遊べる2人対戦用リバーシ",

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="7並べ">
+  <meta name="theme-color" content="#143326">
+  <title>7並べ</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="nav-chip" href="../" aria-label="アプリ一覧へ">‹ 一覧</a>
+        <h1 class="app-title">7並べ</h1>
+      </div>
+      <div class="topbar-right">
+        <button id="rulesBtn" class="icon-btn" type="button" aria-label="ルール">？</button>
+        <button id="settingsBtn" class="icon-btn" type="button" aria-label="設定">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z"></path>
+          </svg>
+          <span class="btn-text-desktop">設定</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- TITLE SCREEN -->
+    <main id="titleView" class="title-view">
+      <div class="title-card">
+        <div class="title-fan" aria-hidden="true">
+          <div class="fan-card fan-left"><span>7</span><b>♠</b></div>
+          <div class="fan-card fan-center"><span>7</span><b>♥</b></div>
+          <div class="fan-card fan-right"><span>7</span><b>♦</b></div>
+        </div>
+        <h2 class="hero-title">7並べ</h2>
+        <p class="hero-sub">1台を回して遊べるパス＆プレイ対応</p>
+        <div id="titleSummary" class="rule-summary"></div>
+        <div class="title-actions">
+          <button id="startGameBtn" class="btn btn-primary btn-xl" type="button">ゲームスタート</button>
+          <button id="resumeGameBtn" class="btn btn-gold btn-lg" type="button" hidden>前回の続きから再開</button>
+          <button id="titleSettingsBtn" class="btn btn-secondary btn-lg" type="button">設定（人数・パス上限）</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- GAME SCREEN -->
+    <main id="gameView" class="game-view" hidden>
+      <!-- Player Strip -->
+      <section id="playersBar" class="players-bar" aria-label="プレイヤー状況"></section>
+
+      <!-- Last Action Ticker -->
+      <div id="statusTicker" class="status-ticker" role="status" aria-live="polite"></div>
+
+      <!-- Board Area -->
+      <section id="boardWrap" class="board-wrap" aria-label="場">
+        <div id="board" class="board"></div>
+        <div id="dropHint" class="drop-hint" hidden>ここにドロップして出す</div>
+      </section>
+
+      <!-- Hand + Action Area -->
+      <section id="handDock" class="hand-dock">
+        <!-- Visible hand state -->
+        <div id="activeHandPanel" class="active-hand-panel">
+          <div class="hand-header">
+            <div class="hand-owner">
+              <span id="currentPlayerDot" class="player-dot"></span>
+              <strong id="currentPlayerLabel">プレイヤー1</strong>
+              <span class="hand-sub-label">の手札</span>
+              <span id="handMeta" class="hand-meta"></span>
+            </div>
+            <div class="hand-tip" id="handTip">ドラッグ または タップして出す</div>
+          </div>
+
+          <div id="handCards" class="hand-cards" aria-label="手札カード"></div>
+
+          <div class="action-bar">
+            <button id="undoBtn" class="btn btn-secondary action-btn" type="button" hidden>戻す</button>
+            <button id="passBtn" class="btn btn-warn action-btn" type="button">
+              パス <span id="passBtnSub" class="btn-sub"></span>
+            </button>
+            <button id="confirmBtn" class="btn btn-primary action-btn action-btn-confirm" type="button" disabled>
+              確定 <span id="confirmBtnSub" class="btn-sub"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Handoff (Face-down) state -->
+        <div id="handoffPanel" class="handoff-panel" hidden>
+          <div id="facedownDeck" class="facedown-deck" aria-hidden="true"></div>
+          <div class="handoff-overlay">
+            <div class="handoff-badge" id="handoffBadge">
+              <span id="handoffDot" class="player-dot"></span>
+              <span>次は <strong id="handoffPlayerName">プレイヤー2</strong> の番です</span>
+            </div>
+            <p class="handoff-hint" id="handoffHint">カードは伏せられています。交代してからスタートを押してください。</p>
+            <button id="revealHandBtn" class="btn btn-primary btn-xl handoff-start-btn" type="button">
+              スタート（カードを見る）
+            </button>
+          </div>
+        </div>
+
+        <!-- Event pause (Finish / Bust notice before handoff) -->
+        <div id="eventPanel" class="event-panel" hidden>
+          <div class="event-card">
+            <div id="eventIcon" class="event-icon">🎉</div>
+            <h3 id="eventTitle" class="event-title"></h3>
+            <p id="eventMessage" class="event-message"></p>
+            <button id="eventNextBtn" class="btn btn-primary btn-lg" type="button">次の人へ</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RESULT SCREEN / OVERLAY -->
+    <div id="resultModal" class="modal-backdrop" hidden>
+      <div class="modal-sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+        <div class="modal-header">
+          <h2 id="resultTitle">ゲーム終了！結果発表</h2>
+        </div>
+        <div id="resultList" class="result-list"></div>
+        <div class="modal-footer result-footer">
+          <button id="viewBoardBtn" class="btn btn-secondary" type="button">場を確認</button>
+          <button id="backTitleBtn" class="btn btn-secondary" type="button">タイトルへ</button>
+          <button id="playAgainBtn" class="btn btn-primary" type="button">もう一回あそぶ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating return bar when inspecting finished board -->
+    <div id="boardReviewBar" class="board-review-bar" hidden>
+      <span>最終の場を表示中</span>
+      <button id="showResultAgainBtn" class="btn btn-primary btn-sm" type="button">結果に戻る</button>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settingsModal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsHeading">
+        <div class="modal-header">
+          <h2 id="settingsHeading">設定</h2>
+          <button id="closeSettingsBtn" class="icon-btn modal-close" type="button" aria-label="閉じる">✕</button>
+        </div>
+        <div class="modal-body settings-body">
+          <div class="setting-group">
+            <label class="setting-label">プレイ人数</label>
+            <div class="seg-control" id="playerCountSeg">
+              <button type="button" data-value="2">2人</button>
+              <button type="button" data-value="3">3人</button>
+              <button type="button" data-value="4">4人</button>
+            </div>
+            <p class="setting-note">最初から7のカード4枚を場に置いた状態で、残り48枚を均等に配ります。</p>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-label" for="maxPassesSelect">パス基準値（ここまでOK）</label>
+            <select id="maxPassesSelect" class="select-input">
+              <option value="0">0回（パス即失格・ドボン）</option>
+              <option value="1">1回までOK（2回目で失格）</option>
+              <option value="2">2回までOK（3回目で失格）</option>
+              <option value="3">3回までOK（4回目で失格・標準）</option>
+              <option value="4">4回までOK（5回目で失格）</option>
+              <option value="5">5回までOK（6回目で失格）</option>
+              <option value="-1">無制限（失格なし）</option>
+            </select>
+            <p class="setting-note">基準値を超えてパスすると失格（ドボン）となり、残り手札がすべて場に出ます。</p>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-label">1ターンに出せる枚数</label>
+            <div class="seg-control" id="multiPlaySeg">
+              <button type="button" data-value="single">1枚（標準）</button>
+              <button type="button" data-value="multi">複数枚OK</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">戦略パスを許可</div>
+              <div class="setting-note">出せるカードがあってもパスできます</div>
+            </div>
+            <label class="switch">
+              <input id="allowStrategicPassChk" type="checkbox">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">出せるカードのガイド</div>
+              <div class="setting-note">手札と場に出せる位置をハイライト</div>
+            </div>
+            <label class="switch">
+              <input id="showGuidesChk" type="checkbox">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">効果音</div>
+              <div class="setting-note">カード配置・確定・パス・上がりの音</div>
+            </div>
+            <label class="switch">
+              <input id="soundEnabledChk" type="checkbox">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-label">プレイヤー名</label>
+            <div id="playerNamesInputs" class="names-grid"></div>
+          </div>
+
+          <div id="inGameControls" class="setting-group in-game-controls" hidden>
+            <label class="setting-label">進行中のゲーム</label>
+            <div class="in-game-btns">
+              <button id="restartGameBtn" class="btn btn-warn" type="button">最初からやり直す</button>
+              <button id="quitToTitleBtn" class="btn btn-secondary" type="button">タイトルへ戻る</button>
+            </div>
+          </div>
+
+          <div class="setting-group update-group">
+            <button id="updateBtn" class="btn btn-secondary btn-sm" type="button">アプリ更新を確認</button>
+            <span id="updateStatus" class="update-status"></span>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="saveSettingsBtn" class="btn btn-primary btn-lg btn-block" type="button">保存して閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RULES MODAL -->
+    <div id="rulesModal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="rulesHeading">
+        <div class="modal-header">
+          <h2 id="rulesHeading">7並べのルール</h2>
+          <button id="closeRulesBtn" class="icon-btn modal-close" type="button" aria-label="閉じる">✕</button>
+        </div>
+        <div class="modal-body rules-body">
+          <ul>
+            <li>最初に4枚の <strong>7</strong> を場に置いた状態で、残りの48枚を人数分ランダムに均等配布します（4人:各12枚／3人:各16枚／2人:各24枚）。</li>
+            <li>場のカードと<strong>同じマークで隣り合う数字</strong>（6・5…A、8・9…K）を出せます。</li>
+            <li>手札のカードを<strong>ドラッグして場へ移動</strong>、または<strong>タップで仮置き</strong>できます。もう一度タップするか「戻す」で取り消せます。</li>
+            <li>カードを置いたら<strong>「確定」</strong>を押すとカードが伏せられ、次の人のスタート画面へ切り替わります。</li>
+            <li><strong>「パス」</strong>は設定した基準値までOKです。基準値を超えると<strong>失格（ドボン）</strong>になり、残りの手札がすべて場に出て最下位側の順位になります。</li>
+            <li>上がった人が出ても、残りのプレイヤーで<strong>最後まで順位が決まるまで</strong>続行します。</li>
+          </ul>
+        </div>
+        <div class="modal-footer">
+          <button id="okRulesBtn" class="btn btn-primary btn-block" type="button">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFIRM DIALOG (Pass / Bust / Restart) -->
+    <div id="confirmModal" class="modal-backdrop" hidden>
+      <div class="modal-sheet confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <div class="modal-header">
+          <h2 id="confirmTitle">確認</h2>
+        </div>
+        <div class="modal-body">
+          <p id="confirmMessage" class="confirm-message"></p>
+        </div>
+        <div class="modal-footer confirm-footer">
+          <button id="confirmCancelBtn" class="btn btn-secondary" type="button">やめる</button>
+          <button id="confirmOkBtn" class="btn btn-warn" type="button">OK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script src="./app.js?v=1"></script>
+</body>
+</html>
